@@ -1,7 +1,7 @@
 /* Weather + measured depth. Starts from the bundled snapshot, then refreshes from public APIs. */
 (function () {
   'use strict';
-  const M = SnowModel, DAY = 864e5, KEY = 'snowatlas-v2', HIST = 24;
+  const M = SnowModel, DAY = 864e5, KEY = 'snowatlas-v3', HIST = 24;
   const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const diff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
   const add = (s, n) => new Date(Date.parse(s) + n * DAY).toISOString().slice(0, 10);
@@ -9,7 +9,31 @@
 
   function use(src) {
     D.start = src.start; D.days = src.days.map(r => r.map(M.unpack)); D.obs = src.obs || {};
-    D.now = diff(D.start, D.today); recalibrate();
+    D.past = src.season || null; D.now = diff(D.start, D.today); recalibrate();
+  }
+  /* Season snowfall. A season runs from October 1. Only recent days are kept, so D.past holds what fell before D.start:
+     { from: 'YYYY-10-01', v: [[base, middle, summit] cm for each resort], fix: [number for each resort] }.
+     `fix` scales the total toward the season snowfall NOAA observers measured nearby (1 = no close observer). Checked by hiding
+     each station and predicting it from the others: average miss 5.4 in without it, 3.7 in with it. */
+  const seasonFrom = date => (+date.slice(5, 7) >= 10 ? +date.slice(0, 4) : date.slice(0, 4) - 1) + '-10-01';
+  /** Snowfall (cm at base, middle, summit) from October 1 through day k, or null if earlier days are missing. */
+  D.season = (i, k) => {
+    const t = fallen(i, k), p = D.past, f = p && p.fix && p.from === seasonFrom(add(D.start, k)) ? p.fix[i] : 1;
+    return t && { cm: t.map(x => x * f), checked: f !== 1 };
+  };
+  function fallen(i, k) {
+    const from = seasonFrom(add(D.start, k)), first = diff(D.start, from);
+    if (first < 0 && !(D.past && D.past.from === from)) return null;
+    const t = first < 0 ? D.past.v[i].slice() : [0, 0, 0];
+    for (let j = Math.max(0, first); j <= k; j++) { const d = D.days[i][j]; if (!d) return null; for (let b = 0; b < 3; b++) t[b] += d.s[b]; }
+    return t;
+  }
+  /** The same record as D.past, for a store whose first day is day k. */
+  function pastBefore(k) {
+    if (k <= 0) return k === 0 ? D.past : null;
+    const from = seasonFrom(add(D.start, k)); if (from >= add(D.start, k)) return null;      // nothing earlier belongs to this season
+    const v = RESORTS.map((r, i) => fallen(i, k - 1)); if (v.some(x => !x)) return null;
+    return { from, v: v.map(x => x.map(c => Math.round(c * 10) / 10)), fix: D.past && D.past.from === from ? D.past.fix : undefined };
   }
   function recalibrate() {
     D.cal = RESORTS.map((r, i) => { const c = M.calibrate(r, d => { const k = diff(D.start, d); return k <= D.now ? D.days[i][k] : null; },
@@ -67,7 +91,8 @@
       done++; if (heavy && D.onprogress) D.onprogress(done / jobs.length);
     };
     if (heavy) for (const i of jobs) await batch(i); else await Promise.all(jobs.map(batch));
-    D.days = out; if (fresh) D.start = newStart;
+    if (fresh) { D.past = D.days.length && D.days[0].length ? pastBefore(diff(D.start, newStart)) : null; D.start = newStart; }
+    D.days = out;
     D.now = diff(D.start, D.today);
   }
 
@@ -91,7 +116,7 @@
   }
 
   /** Everything needed to redraw the site later, in the snapshot's format. */
-  D.dump = () => { const cut = Math.max(0, D.now - HIST); return { start: add(D.start, cut), at: D.fetched, days: D.days.map(d => d.slice(cut).map(M.pack)), obs: D.obs }; };
+  D.dump = () => { const cut = Math.max(0, D.now - HIST); return { start: add(D.start, cut), at: D.fetched, days: D.days.map(d => d.slice(cut).map(M.pack)), obs: D.obs, season: pastBefore(cut) }; };
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(D.dump())); } catch (e) { /* storage full or blocked: live data still works */ }
   }

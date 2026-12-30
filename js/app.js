@@ -294,6 +294,13 @@
       ${s > .05 ? `<rect x="${x + 3}" y="${y0 - h}" width="${cw - 6}" height="${h}" fill="#517f9f" stroke="#36271a" stroke-width=".7"/>` : ''}${r > .02 ? `<rect x="${x + 3}" y="${y0}" width="${cw - 6}" height="${rh}" fill="#b0523c" stroke="#36271a" stroke-width=".7"/>` : ''}
       <text x="${x + cw / 2}" y="${y0 - h - 4}" text-anchor="middle" font-size="12.5" font-weight="700">${lab}</text><text x="${x + cw / 2}" y="117" text-anchor="middle" font-size="11.5" ${d.hi > 1 ? 'style="fill:#8c2f22"' : ''}>${F(d.hi)}°</text><text x="${x + cw / 2}" y="132" text-anchor="middle" font-size="11">${'SMTWTFS'[dateOf(a + k).getDay()]}</text><text x="${x + cw / 2}" y="145" text-anchor="middle" font-size="11">${dateOf(a + k).getDate()}</text></g>`; }).join('')}<path d="M0 ${y0}H${W}" stroke="#36271a"/></svg>`;
   }
+  /** Everything that has fallen since October 1, through the chosen day. */
+  function seasonHTML(i) {
+    const q = D.season(i, ui.day); if (!q) return ''; const t = q.cm;
+    const by = ui.day === now ? 'so far' : ui.day < now ? `through ${nice(ui.day, { month: 'long', day: 'numeric' })}` : `expected by ${nice(ui.day, { month: 'long', day: 'numeric' })}`;
+    return `<h3>Snowfall this season</h3><div class="season"><b>${inch(t[1])}″</b><p>${by}, since October 1, at mid-mountain.<br>Summit ${inch(t[2])}″ · Base ${inch(t[0])}″</p></div>
+      <p class="note">Natural snow only, estimated from weather data${q.checked ? ' and adjusted to season totals measured by NOAA observers nearby' : ''}. A resort’s own total can differ, because each measures in its own spot and starts on its own date.</p>`;
+  }
   /** What the resort has on its trails, beside what nature put on the ground around it. */
   function reportHTML(r, e, a, i) {
     const row = (t, v, s) => `<div><dt>${t}</dt><dd>${v}${s ? ` <small>${s}</small>` : ''}</dd></div>`, L = r.lf || [0, 0, 0], lifts = L[0] + L[1] + L[2], web = r.w && /^https?:\/\//.test(r.w) ? r.w : null;
@@ -323,6 +330,7 @@
     box.innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(r.n)}</h2><button class="link save" aria-pressed="${isSaved(r)}">${isSaved(r) ? '★ Saved' : '☆ Save'}</button><p class="where">${STATE[r.s]}${ui.home ? ' · ' + away(mi) : ''}${ik(r)}</p>
       <div class="score"><b>${e.q}</b><p><strong>${word(e.q)}</strong> for ${ui.day === now ? 'today' : nice(ui.day)}.<br>${outlook(i)}</p></div>
       ${mountainSVG(r, e)}
+      ${seasonHTML(i)}
       ${reportHTML(r, e, a, i)}
       <dl class="facts"><div><dt>Temperature</dt><dd>${F(e.lo)}° to ${F(e.hi)}°F</dd></div><div><dt>Daytime gusts</dt><dd>${Math.round(e.gust * .621)} mph</dd></div></dl>
       ${daysHTML(i)}
