@@ -79,8 +79,8 @@
 
   function graticule() {
     const L = [];
-    for (let lo = -180; lo <= 60; lo += 5) L.push(Array.from({ length: 60 }, (_, i) => [lo, 14 + i]));
-    for (let la = 15; la <= 75; la += 5) L.push(Array.from({ length: 241 }, (_, i) => [-180 + i, la]));
+    for (let lo = -180; lo <= 180; lo += 5) L.push(Array.from({ length: 136 }, (_, i) => [lo, i - 60]));
+    for (let la = -60; la <= 75; la += 5) L.push(Array.from({ length: 361 }, (_, i) => [-180 + i, la]));
     return { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: L } };
   }
   /** Elevation tints for the height layer: [from, in feet; colour]. Every edge sits on a contour line. */

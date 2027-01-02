@@ -18,7 +18,7 @@
   function ratio(t) { return t > -1 ? 9 : t > -14 ? 9 + (-1 - t) * 0.5 : 15.5; }
 
   /** Advance the snowpack one hour at one elevation band. Returns {snow cm, rain mm}. */
-  function stepHour(st, t, p, sm) {
+  function stepHour(st, t, p, sm, sun) {
     const frac = clamp((2.2 - t) / 2.4, 0, 1);         // share of precipitation falling as snow
     const swe = p * frac, rain = p - swe;
     const cm = swe * ratio(t) / 10;
@@ -29,7 +29,7 @@
     const wet = t > 0.5 || rain > 0.2;
     st.rho += ((wet ? 430 : 340) - st.rho) * (1 - Math.exp(-1 / (24 * (wet ? 3 : 16))));
     // degree-day melt plus heat carried by rain; natural snow goes first, then man-made
-    let melt = Math.max(0, t - 0.5) * 3.6 / 24 + 0.0125 * Math.max(0, t) * rain;
+    let melt = Math.max(0, t - 0.5) * 3.6 * (sun || 1) / 24 + 0.0125 * Math.max(0, t) * rain;
     const n = Math.min(st.w, melt); st.w -= n; melt -= n;
     st.man = Math.max(0, st.man - melt * covered(st.man));      // only the covered trails can melt
     if (sm > 0.1 && t < -1.8) {                        // snow guns
@@ -67,7 +67,7 @@
         const hr = h % 24;
         if (hr >= 8 && hr <= 16) day.g = Math.max(day.g, hours.g[h] || 0);
         for (let b = 0; b < 3; b++) {
-          const o = stepHour(st[b], t + off[b], p, res.m);
+          const o = stepHour(st[b], t + off[b], p, res.m, res.mf)      // mf: faster melting under the high, strong sun of the dry Andes;
           day.s[b] += o.snow; day.r[b] += o.rain;
         }
       }
@@ -136,7 +136,7 @@
   function ground(res, nat, man, share, w) {
     const mean = f => (f(0) + f(1) + f(2)) / 3;
     // Branches catch snow before it lands: evergreens (most western forest) far more than bare hardwoods (most eastern).
-    const through = res.c[0] > -100 && res.c[0] < -40 ? 0.85 : 0.72;      // Europe's ski forests are mostly spruce, pine and larch
+    const through = res.c[0] > -100 && res.c[0] < -40 ? 0.85 : 0.72;      // Europe's ski forests are mostly spruce, pine and larch, the southern Andes mostly leaf-dropping beech
     const deep = nat.map(x => x * through), depth = mean(b => deep[b]);
     const cover = { open: nat.map(x => hidden(x, 10)), woods: deep.map(x => hidden(x, 12)), trail: nat.map((x, b) => { const made = man[b] > 0 ? share * covered(man[b]) : 0; return made + (1 - made) * hidden(x, 10); }) };
     const woodsDirt = 1 - mean(b => cover.woods[b]);
@@ -175,7 +175,7 @@
     const share = res.m > 0.1 ? 0.25 + 0.6 * res.m : 0;
     const need = res.hi > 1500 ? 62 : 44;
     const openF = clamp(avg(b => share * clamp(1.05 * covered(D[b].man + 0.7 * D[b].swe) - 0.05, 0, 1) + (1 - share) * logistic(D[b].nat, need, 13)) * 1.03, 0, 1);
-    const closed = tot[1] < 14 || openF < 0.04;
+    const closed = tot[1] < 14 || openF < 0.04 || !!(cal.shut && cal.shut(i));      // shut: months when resorts there do not run, whatever snow is left
     const runs = closed ? 0 : Math.max(1, Math.round(openF * res.r));
 
     const half = (res.hi - res.lo) / 2000 * LAPSE;

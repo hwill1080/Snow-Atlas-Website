@@ -10,8 +10,9 @@
   const STATE = { AK: 'Alaska', AZ: 'Arizona', CA: 'California', CO: 'Colorado', CT: 'Connecticut', IA: 'Iowa', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', MA: 'Massachusetts', MD: 'Maryland', ME: 'Maine', MI: 'Michigan', MN: 'Minnesota', MT: 'Montana', NC: 'North Carolina', ND: 'North Dakota', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NV: 'Nevada', NY: 'New York', OR: 'Oregon', PA: 'Pennsylvania', SD: 'South Dakota', TN: 'Tennessee', UT: 'Utah', VA: 'Virginia', VT: 'Vermont', WA: 'Washington', WI: 'Wisconsin', WV: 'West Virginia', WY: 'Wyoming',
     AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', NT: 'Northwest Territories', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Quebec', SK: 'Saskatchewan', YT: 'Yukon',
     // European countries carry an “e” in front, because some codes are also states or provinces (SK, DE)
-    eAD: 'Andorra', eAT: 'Austria', eBA: 'Bosnia and Herzegovina', eBG: 'Bulgaria', eBY: 'Belarus', eCH: 'Switzerland', eCY: 'Cyprus', eCZ: 'Czechia', eDE: 'Germany', eES: 'Spain', eFI: 'Finland', eFR: 'France', eGB: 'United Kingdom', eGR: 'Greece', eHR: 'Croatia', eHU: 'Hungary', eIS: 'Iceland', eIT: 'Italy', eLI: 'Liechtenstein', eLT: 'Lithuania', eLV: 'Latvia', eME: 'Montenegro', eMK: 'North Macedonia', eNO: 'Norway', ePL: 'Poland', eRO: 'Romania', eRS: 'Serbia', eRU: 'Russia', eSE: 'Sweden', eSI: 'Slovenia', eSK: 'Slovakia', eUA: 'Ukraine', eXK: 'Kosovo' };
-  const CANADA = 'BC AB SK MB ON QC NB NS PE NL YT NT'.split(' '), countryOf = s => s[0] === 'e' ? 'Europe' : CANADA.includes(s) ? 'Canada' : 'United States';
+    eAD: 'Andorra', eAT: 'Austria', eBA: 'Bosnia and Herzegovina', eBG: 'Bulgaria', eBY: 'Belarus', eCH: 'Switzerland', eCY: 'Cyprus', eCZ: 'Czechia', eDE: 'Germany', eES: 'Spain', eFI: 'Finland', eFR: 'France', eGB: 'United Kingdom', eGR: 'Greece', eHR: 'Croatia', eHU: 'Hungary', eIS: 'Iceland', eIT: 'Italy', eLI: 'Liechtenstein', eLT: 'Lithuania', eLV: 'Latvia', eME: 'Montenegro', eMK: 'North Macedonia', eNO: 'Norway', ePL: 'Poland', eRO: 'Romania', eRS: 'Serbia', eRU: 'Russia', eSE: 'Sweden', eSI: 'Slovenia', eSK: 'Slovakia', eUA: 'Ukraine', eXK: 'Kosovo',
+    sAR: 'Argentina', sCL: 'Chile', oAU: 'Australia', oNZ: 'New Zealand' };
+  const CANADA = 'BC AB SK MB ON QC NB NS PE NL YT NT'.split(' '), countryOf = s => ({ e: 'Europe', s: 'South America', o: 'Oceania' })[s[0]] || (CANADA.includes(s) ? 'Canada' : 'United States');
 
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const SNOW = ['#dbe3dd', '#bfd2d3', '#9abbc7', '#739fb6', '#517f9f', '#3b6189', '#2e4672', '#262f5a'].map(hex);
@@ -246,7 +247,7 @@
   // ---------- one mountain ----------
   function outlook(i) {
     const e = evals[i], p = [];
-    if (e.closed) return 'Too little snow to ski. Probably closed.';
+    if (e.closed) return offSeason(RESORTS[i]) ? 'Out of season. Skiing here usually runs from June to early October.' : 'Too little snow to ski. Probably closed.';
     if (e.rain[1] > 3) p.push('Rain on much of the mountain'); else if (e.rain[0] > 1.5) p.push('Rain near the base');
     if (e.snow[1] * IN >= 1) p.push(`${inch(e.snow[1])}″ of new snow that day`);
     else if (e.s3 * IN >= 3) p.push(`${inch(e.s3)}″ of fresh snow from the last 3 days`);
@@ -301,12 +302,15 @@
       ${s > .05 ? `<rect x="${x + 3}" y="${y0 - h}" width="${cw - 6}" height="${h}" fill="#517f9f" stroke="#36271a" stroke-width=".7"/>` : ''}${r > .02 ? `<rect x="${x + 3}" y="${y0}" width="${cw - 6}" height="${rh}" fill="#b0523c" stroke="#36271a" stroke-width=".7"/>` : ''}
       <text x="${x + cw / 2}" y="${y0 - h - 4}" text-anchor="middle" font-size="12.5" font-weight="700">${lab}</text><text x="${x + cw / 2}" y="117" text-anchor="middle" font-size="11.5" ${d.hi > 1 ? 'style="fill:#8c2f22"' : ''}>${F(d.hi)}°</text><text x="${x + cw / 2}" y="132" text-anchor="middle" font-size="11">${'SMTWTFS'[dateOf(a + k).getDay()]}</text><text x="${x + cw / 2}" y="145" text-anchor="middle" font-size="11">${dateOf(a + k).getDate()}</text></g>`; }).join('')}<path d="M0 ${y0}H${W}" stroke="#36271a"/></svg>`;
   }
-  /** Everything that has fallen since October 1, through the chosen day. */
+  const offSeason = r => r.c[1] < 0 && D.offSeason(D.add(D.start, ui.day));
+  /** Everything that has fallen since the season began, through the chosen day. */
   function seasonHTML(i) {
     const q = D.season(i, ui.day); if (!q) return ''; const t = q.cm;
     const by = ui.day === now ? 'so far' : ui.day < now ? `through ${nice(ui.day, { month: 'long', day: 'numeric' })}` : `expected by ${nice(ui.day, { month: 'long', day: 'numeric' })}`;
-    return `<h3>Snowfall this season</h3><div class="season"><b>${inch(t[1])}″</b><p>${by}, since October 1, at mid-mountain.<br>Summit ${inch(t[2])}″ · Base ${inch(t[0])}″</p></div>
-      <p class="note">Natural snow only, estimated from weather data${q.checked ? ' and adjusted to season totals measured by observers nearby' : ''}. A resort’s own total can differ, because each measures in its own spot and starts on its own date.</p>`;
+    const since = new Date(q.since + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    const late = q.since !== q.from ? ` Winter here runs from about June to October. Snow before ${since} is missing because older weather was not available.` : offSeason(RESORTS[i]) ? ' Winter here runs from about June to October. The count starts again on April 1.' : '';
+    return `<h3>Snowfall this season</h3><div class="season"><b>${inch(t[1])}″</b><p>${by}, since ${since}, at mid-mountain.<br>Summit ${inch(t[2])}″ · Base ${inch(t[0])}″</p></div>
+      <p class="note">Natural snow only, estimated from weather data${q.checked ? ' and adjusted to season totals measured by observers nearby' : ''}. A resort’s own total can differ, because each measures in its own spot and starts on its own date.${late}</p>`;
   }
   /** What the resort has on its trails, beside what nature put on the ground around it. */
   function reportHTML(r, e, a, i) {
@@ -391,8 +395,9 @@
     map.getSource('rings').setData({ type: 'FeatureCollection', features: f });
     map.getSource('ringlab').setData({ type: 'FeatureCollection', features: R.map(m => ({ type: 'Feature', properties: { t: num(m) + ' miles' }, geometry: { type: 'Point', coordinates: circle(ui.home, m)[80] } })) });
   }
-  const HOMES = { US: 'United States', CA: 'Canada', IE: 'Ireland', NL: 'Netherlands', BE: 'Belgium', LU: 'Luxembourg', DK: 'Denmark', PT: 'Portugal', EE: 'Estonia', AL: 'Albania', MD: 'Moldova', MC: 'Monaco', MT: 'Malta', TR: 'Turkey' };
-  for (const k in STATE) if (k[0] === 'e') HOMES[k.slice(1)] = STATE[k];
+  const HOMES = { US: 'United States', CA: 'Canada', IE: 'Ireland', NL: 'Netherlands', BE: 'Belgium', LU: 'Luxembourg', DK: 'Denmark', PT: 'Portugal', EE: 'Estonia', AL: 'Albania', MD: 'Moldova', MC: 'Monaco', MT: 'Malta', TR: 'Turkey',
+    BO: 'Bolivia', BR: 'Brazil', CO: 'Colombia', EC: 'Ecuador', GY: 'Guyana', PE: 'Peru', PY: 'Paraguay', SR: 'Suriname', UY: 'Uruguay', VE: 'Venezuela', FJ: 'Fiji', NC: 'New Caledonia', PG: 'Papua New Guinea' };
+  for (const k in STATE) if (/[a-z]/.test(k[0])) HOMES[k.slice(1)] = STATE[k];
   /** Find a town, or a US ZIP code, with Open-Meteo's place search. "Town, ST" and "Town, State" narrow by state, province or country. */
   async function findHome(text) {
     const [town, ...rest] = text.split(',').map(s => s.trim()), st = rest.join(' ').replace(/\d{5}.*/, '').trim(), zip = (text.match(/\b\d{5}\b/) || [])[0];
@@ -419,7 +424,9 @@
   const AREAS = {
     'United States': { 'Whole country': [-96.2, 38.6, 58], Northeast: [-73.4, 43.2, 6, 52, 0], Midwest: [-88.5, 45, 5.5, 50, 0], Rockies: [-107.3, 39.8, 6, 56, 0, 2400], Utah: [-111.3, 41.6, 6, 56, 0, 2000], Tahoe: [-120, 38.7, 6.8, 58, 0, 1500], Northwest: [-120.2, 46, 5.7, 54, 0, 700], Alaska: [-149, 61.2, 5.5, 52, 0] },
     Canada: { 'All of Canada': [-94, 53.5, 84], 'BC coast': [-123.6, 49.6, 6.3, 54, 0, 800], 'BC interior': [-119, 50.1, 6.4, 54, 0, 1200], 'Alberta Rockies': [-115.6, 51.1, 6.6, 56, 0, 1800], Prairies: [-106, 51.8, 4.9, 46, 0, 600], Ontario: [-80.3, 44.9, 6, 50, 0, 200], 'Quebec': [-72.3, 46.3, 6.1, 52, 0, 300], Atlantic: [-61.8, 47, 5.4, 50, 0, 100] },
-    Europe: { 'All of Europe': [12, 53.5, 62], 'French Alps': [6.5, 45.3, 6.9, 54, 0, 1700], 'Swiss Alps': [8.3, 46.5, 7, 54, 0, 1700], Austria: [12.2, 47.1, 6.7, 54, 0, 1500], Dolomites: [11.8, 46.45, 7.8, 56, 0, 1900], Pyrenees: [.6, 42.7, 6.9, 54, 0, 1700], Nordics: [14.5, 64, 4.4, 42, 0, 500], 'Eastern Europe': [21, 46.3, 5, 46, 0, 600], Scotland: [-4.1, 56.9, 7.2, 52, 0, 500] }
+    Europe: { 'All of Europe': [12, 53.5, 62], 'French Alps': [6.5, 45.3, 6.9, 54, 0, 1700], 'Swiss Alps': [8.3, 46.5, 7, 54, 0, 1700], Austria: [12.2, 47.1, 6.7, 54, 0, 1500], Dolomites: [11.8, 46.45, 7.8, 56, 0, 1900], Pyrenees: [.6, 42.7, 6.9, 54, 0, 1700], Nordics: [14.5, 64, 4.4, 42, 0, 500], 'Eastern Europe': [21, 46.3, 5, 46, 0, 600], Scotland: [-4.1, 56.9, 7.2, 52, 0, 500] },
+    'South America': { 'All of South America': [-69, -44, 62], 'Santiago Andes': [-70.25, -33.35, 8.1, 56, 0, 2800], 'Mendoza and Portillo': [-69.95, -33.9, 7, 54, 0, 2800], 'Southern Chile': [-71.8, -38.6, 7, 54, 0, 1200], 'Lake District': [-71.5, -41.1, 7, 54, 0, 1200], Patagonia: [-70.3, -50, 5, 46, 0, 500] },
+    Oceania: { 'Australia and NZ': [159, -40.5, 46], 'Australian Alps': [147.5, -36.7, 7.4, 54, 0, 1400], 'Queenstown and Wānaka': [168.85, -44.85, 8.5, 56, 0, 1000], Canterbury: [171.1, -43.4, 7.5, 54, 0, 1000], 'North Island': [174.9, -39.4, 7.6, 54, 0, 800] }
   };
   const go = (p, d) => p.length === 3 ? country(d, p) : SnowMap.fly({ center: [p[0], p[1]], zoom: p[2] - (innerWidth < 1300 ? .35 : 0) - (wide() ? 0 : .9), pitch: p[3], bearing: p[4], padding: pad(), duration: d }, p[5] || 0);
 
@@ -495,7 +502,7 @@
     });
     $('#f-ikon').onchange = e => { ui.ikon = e.target.checked; draw(); }; $('#f-bonus').onchange = e => { ui.bonus = e.target.checked; draw(); }; $('#f-open').onchange = e => { ui.open = e.target.checked; draw(); };
     const has = new Set(RESORTS.map(r => r.s));
-    $('#f-state').innerHTML = `<option value="">Everywhere</option><optgroup label="Everything in">${Object.keys(AREAS).map(k => `<option>${k}</option>`).join('')}</optgroup>${Object.keys(AREAS).map(c => `<optgroup label="${c}: regions">${Object.keys(REGION).filter(k => k !== 'Alaska' && countryOf(REGION[k].split(' ')[0]) === c).map(k => `<option>${k}</option>`).join('')}</optgroup><optgroup label="${c}: ${{ Canada: 'provinces', Europe: 'countries' }[c] || 'states'}">${Object.keys(STATE).filter(k => has.has(k) && countryOf(k) === c).sort((a, b) => STATE[a] < STATE[b] ? -1 : 1).map(k => `<option value="${k}">${STATE[k]}</option>`).join('')}</optgroup>`).join('')}`;
+    $('#f-state').innerHTML = `<option value="">Everywhere</option><optgroup label="Everything in">${Object.keys(AREAS).map(k => `<option>${k}</option>`).join('')}</optgroup>${Object.keys(AREAS).map(c => `${(g => g.length ? `<optgroup label="${c}: regions">${g.map(k => `<option>${k}</option>`).join('')}</optgroup>` : '')(Object.keys(REGION).filter(k => k !== 'Alaska' && countryOf(REGION[k].split(' ')[0]) === c))}<optgroup label="${c}: ${{ Canada: 'provinces', 'United States': 'states' }[c] || 'countries'}">${Object.keys(STATE).filter(k => has.has(k) && countryOf(k) === c).sort((a, b) => STATE[a] < STATE[b] ? -1 : 1).map(k => `<option value="${k}">${STATE[k]}</option>`).join('')}</optgroup>`).join('')}`;
     $('#f-fair').onchange = e => { ui.fair = e.target.checked; draw(); }; $('#f-saved').onchange = e => { ui.savedOnly = e.target.checked; draw(); };
     $('#f-for').onchange = e => { ui.good = e.target.value; draw(); }; $('#f-drop').oninput = e => { ui.drop = +e.target.value; soon(); };
     $('#f-state').onchange = e => { ui.state = e.target.value; draw(); frame(); };

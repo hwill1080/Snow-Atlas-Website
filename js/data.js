@@ -11,19 +11,25 @@
     D.start = src.start; D.days = src.days.map(r => r.map(M.unpack)); D.obs = src.obs || {};
     D.past = src.season || null; D.now = diff(D.start, D.today); recalibrate();
   }
-  /* Season snowfall. A season runs from October 1. Only recent days are kept, so D.past holds what fell before D.start:
-     { from: 'YYYY-10-01', v: [[base, middle, summit] cm for each resort], fix: [number for each resort] }.
+  /* Season snowfall. A season runs from October 1, or from April 1 south of the equator. Only recent days are kept, so D.past holds what fell before D.start:
+     { from: 'YYYY-10-01', v: [[base, middle, summit] cm for each resort], fix: [number for each resort], south: { from, since } }.
+     `since` is later than `from` in the first year, because older weather was not available.
      `fix` scales the total toward the season snowfall NOAA observers measured nearby (1 = no close observer). Checked by hiding
      each station and predicting it from the others: average miss 5.4 in without it, 3.7 in with it. */
-  const seasonFrom = date => (+date.slice(5, 7) >= 10 ? +date.slice(0, 4) : date.slice(0, 4) - 1) + '-10-01';
-  /** Snowfall (cm at base, middle, summit) from October 1 through day k, or null if earlier days are missing. */
+  const south = i => i >= 0 && RESORTS[i].c[1] < 0;
+  const seasonFrom = (date, i) => { const m = south(i) ? '04' : '10'; return (date.slice(5, 7) >= m ? +date.slice(0, 4) : date.slice(0, 4) - 1) + `-${m}-01`; };
+  /** South of the equator ski areas run from about June to October. */
+  D.offSeason = date => { const m = +date.slice(5, 7); return m < 6 || m > 10; };
+  /** First day counted in the stored part of resort i's season, or null if none is stored for the season starting on `from`. */
+  const stored = (i, from) => { const p = D.past; return !p || !p.v[i] ? null : !south(i) ? (p.from === from ? from : null) : p.south && p.south.from === from ? p.south.since : null; };
+  /** Snowfall (cm at base, middle, summit) from the start of the season through day k, or null if earlier days are missing. */
   D.season = (i, k) => {
-    const t = fallen(i, k), p = D.past, f = p && p.fix && p.from === seasonFrom(add(D.start, k)) ? p.fix[i] : 1;
-    return t && { cm: t.map(x => x * f), checked: f !== 1 };
+    const t = fallen(i, k), p = D.past, from = seasonFrom(add(D.start, k), i), f = !south(i) && p && p.fix && p.from === from ? p.fix[i] : 1;
+    return t && { cm: t.map(x => x * f), checked: f !== 1, from, since: diff(D.start, from) < 0 ? stored(i, from) : from, south: south(i) };
   };
   function fallen(i, k) {
-    const from = seasonFrom(add(D.start, k)), first = diff(D.start, from);
-    if (first < 0 && !(D.past && D.past.from === from)) return null;
+    const from = seasonFrom(add(D.start, k), i), first = diff(D.start, from);
+    if (first < 0 && !stored(i, from)) return null;
     const t = first < 0 ? D.past.v[i].slice() : [0, 0, 0];
     for (let j = Math.max(0, first); j <= k; j++) { const d = D.days[i][j]; if (!d) return null; for (let b = 0; b < 3; b++) t[b] += d.s[b]; }
     return t;
@@ -31,9 +37,9 @@
   /** The same record as D.past, for a store whose first day is day k. */
   function pastBefore(k) {
     if (k <= 0) return k === 0 ? D.past : null;
-    const from = seasonFrom(add(D.start, k)); if (from >= add(D.start, k)) return null;      // nothing earlier belongs to this season
-    const v = RESORTS.map((r, i) => fallen(i, k - 1)); if (v.some(x => !x)) return null;
-    return { from, v: v.map(x => x.map(c => Math.round(c * 10) / 10)), fix: D.past && D.past.from === from ? D.past.fix : undefined };
+    const day = add(D.start, k), v = RESORTS.map((r, i) => seasonFrom(day, i) >= day ? null : fallen(i, k - 1)); if (v.every(x => !x)) return null;      // null: nothing earlier belongs to this season
+    const n = RESORTS.findIndex((r, i) => !south(i)), s = RESORTS.findIndex((r, i) => south(i)), from = seasonFrom(day, n), froms = seasonFrom(day, s);
+    return { from, v: v.map(x => x && x.map(c => Math.round(c * 10) / 10)), fix: D.past && D.past.from === from ? D.past.fix : undefined, south: { from: froms, since: diff(D.start, froms) < 0 ? stored(s, froms) : froms } };
   }
   function recalibrate() {
     D.cal = RESORTS.map((r, i) => { const c = M.calibrate(r, d => { const k = diff(D.start, d); return k <= D.now ? D.days[i][k] : null; },
@@ -41,7 +47,9 @@
         const s = STATIONS.s[x[0]], o = D.obs[x[0]];
         return { name: s[1], elev: s[2], km: x[1], date: o[0], cm: o[1] };
       }));
-      c.at = c.best ? diff(D.start, c.best.date) : D.now; return c; });
+      c.at = c.best ? diff(D.start, c.best.date) : D.now;
+      if (south(i)) c.shut = k => D.offSeason(add(D.start, k));
+      return c; });
   }
   D.horizon = () => Math.min(...D.days.map(d => d.length)) - 1;
 
@@ -53,9 +61,10 @@
   }
 
   /* Request meter. Open-Meteo allows 10,000 free requests a day and does not say how many are left, so this browser
-     keeps its own count. Each mountain counts once per week of data, the stricter reading of their pricing page.
+     keeps its own count. Each mountain counts once per two weeks of data. Their own limit confirmed this is on the safe side: on
+     2027-01-02 about 11,000 by this count went through before they said stop.
      The day turns over at midnight UTC. */
-  const LIMIT = 10000, USE = 'snowatlas-use', weigh = (places, days) => places * Math.max(1, days / 7), ONE = Math.round(weigh(RESORTS.length, 19));
+  const LIMIT = 10000, USE = 'snowatlas-use', weigh = (places, days) => places * Math.max(1, days / 14), ONE = Math.round(weigh(RESORTS.length, 19));
   const usedToday = () => { try { const u = JSON.parse(localStorage.getItem(USE)); return u && u.day === new Date().toISOString().slice(0, 10) ? u.n : 0; } catch (e) { return spent; } };
   let spent = 0;
   const spend = n => { spent = Math.min(LIMIT, usedToday() + n); try { localStorage.setItem(USE, JSON.stringify({ day: new Date().toISOString().slice(0, 10), n: spent })); } catch (e) { /* counted for this visit only */ } };
