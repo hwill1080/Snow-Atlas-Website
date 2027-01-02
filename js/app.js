@@ -216,7 +216,53 @@
   }
   const away = mi => { if (mi > 650) return `${num(mi)} mi away`; const h = mi * 1.22 / 52, t = h < 0.9 ? Math.max(10, Math.round(h * 12) * 5) + ' min' : (Math.round(h * 2) / 2) + ' hr'; return `${num(mi)} mi, about ${t} drive`; };
   const ik = r => r.k ? ` · <span class="ik">${r.k === 2 ? 'Ikon' : 'Ikon bonus'}</span>` : '';
+  // ---------- villages ----------
+  const V = { on: false, place: null, hits: null, say: '' }; let vilPin, vilTimer, vilTurn = 0;
+  const near = mi => mi < 10 ? mi.toFixed(1) : num(mi);
+  const closest = at => RESORTS.map((r, i) => ({ r, i, mi: miles(at, r) })).sort((a, b) => a.mi - b.mi);
+  /** Places with the typed name. Many names repeat: those within 60 miles of a ski mountain come first, best-known first. */
+  async function findVillage(now) {
+    clearTimeout(vilTimer); const text = $('#search').value.trim(), turn = ++vilTurn; V.hits = null;
+    if (text.length < 3) { V.say = ''; return list(); }
+    V.say = 'Looking…'; list(); if (!now) await new Promise(r => { vilTimer = setTimeout(r, 450); }); if (turn !== vilTurn) return;
+    try {
+      const L = await places(text); if (turn !== vilTurn) return;
+      V.hits = L.filter(x => !x.feature_code || /^PPL/.test(x.feature_code)).map(x => { const at = { lat: x.latitude, lon: x.longitude }, c = closest(at)[0]; return { ...at, name: x.name, where: [x.admin1, HOMES[x.country_code]].filter(Boolean).join(', '), first: c }; }).sort((a, b) => (a.first.mi > 60) - (b.first.mi > 60)).slice(0, 12);
+      V.say = V.hits.length ? '' : 'No village by that name. Check the spelling, or add the state or country, like “Stowe, Vermont”.';
+    } catch (e) { if (turn !== vilTurn) return; V.say = 'The place search could not be reached. Try again in a moment.'; }
+    list();
+  }
+  function setVillage(p) {
+    V.place = p; V.hits = null; V.say = ''; vilTurn++; if (vilPin) { vilPin.remove(); vilPin = null; }
+    if (p) {
+      $('#search').value = '';
+      vilPin = new maplibregl.Marker({ element: el(`<div class="home-pin village-pin"><b>${esc(p.name)}</b><svg viewBox="0 0 26 26" width="24" height="24"><path d="M2 24V13l6-5 6 5v11zM12 24V9l6-6 6 6v15z" fill="#2f5d62" stroke="#fbf0d8" stroke-width="1.5" stroke-linejoin="round"/></svg></div>`), anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map);
+      const L = closest(p), some = L.slice(0, 5).filter((o, k) => !k || o.mi < 60); fit([[p.lon, p.lat], ...some.map(o => { const x = o.r.c[0]; return [x - p.lon > 180 ? x - 360 : p.lon - x > 180 ? x + 360 : x, o.r.c[1]]; })], .03, 11, L[0].r.lo);
+    }
+    list();
+  }
+  function villageList(ol) {
+    const p = V.place;
+    if (V.hits || V.say) {
+      $('#list-title').textContent = V.hits ? 'Which one?' : 'Village'; if (V.say) ol.append(el(`<li class="empty">${V.say}</li>`));
+      (V.hits || []).forEach((h, n) => { const li = el(`<li><button><span class="n">${n + 1}</span><span>${esc(h.name)}</span><span></span><small>${esc(h.where)}<br>${esc(h.first.r.n)} is ${near(h.first.mi)} mi away</small></button></li>`); li.firstChild.onclick = () => setVillage(h); ol.append(li); });
+      return;
+    }
+    if (!p) { $('#list-title').textContent = 'Nearest mountains'; return ol.append(el('<li class="empty">Type a village or town to see the ski mountains closest to it.</li>')); }
+    $('#list-title').textContent = 'Near ' + p.name;
+    const top = el(`<li class="empty at">${esc(p.where)}. Straight-line miles to the middle of each ski area. Filters are not applied.<br><button class="link">See the village</button><button class="link">Clear</button></li>`), [see, clear] = top.querySelectorAll('button');
+    see.onclick = () => { if (ui.sel != null) $('#detail .x').click(); SnowMap.fly({ center: [p.lon, p.lat], zoom: 13.4, pitch: 60, duration: 3000, padding: pad() }, RESORTS[closest(p)[0].i].lo); }; clear.onclick = () => { setVillage(null); $('#search').focus(); }; ol.append(top);
+    const m = MODES[ui.mode].sub;
+    closest(p).slice(0, 25).forEach((o, n) => { const li = el(`<li><button><span class="n">${n + 1}</span><span>${esc(o.r.n)}</span><span class="v">${near(o.mi)} mi</span><small>${STATE[o.r.s]}${ui.mode === 'plain' ? '' : ` · ${MODES[ui.mode].t}: ${fmt(value(ui.mode, o.i, evals[o.i], ui.day, m), ui.mode)}`}${ik(o.r)}</small></button></li>`); li.firstChild.onclick = () => select(o.i, true); ol.append(li); });
+  }
+  function findWhat(v) {
+    V.on = v; document.querySelectorAll('#find button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.f === 'village') === v));
+    const s = $('#search'); s.value = ''; s.placeholder = v ? 'Find a village or town' : 'Find a mountain'; s.setAttribute('aria-label', s.placeholder); $('#sort').hidden = v;
+    if (v) { V.hits = null; V.say = ''; list(); } else setVillage(null);
+  }
+
   function list() {
+    if (V.on) { $('#list').innerHTML = ''; return villageList($('#list')); }
     const q = fold($('#search').value.trim()), ol = $('#list');
     let L = q ? RESORTS.map((r, i) => ({ r, i, v: value(ui.mode, i, evals[i], ui.day, MODES[ui.mode].sub), mi: miles(ui.home, r) })).filter(o => fold(o.r.n + ' ' + STATE[o.r.s] + ' ' + countryOf(o.r.s)).includes(q)) : shown.slice();
     L.sort(ui.sort === 'near' ? (a, b) => a.mi - b.mi : (a, b) => (MODES[ui.mode].less ? a.v - b.v : b.v - a.v) || a.mi - b.mi);
@@ -345,7 +391,7 @@
     const i = ui.sel, r = RESORTS[i], e = evals[i], c = D.cal[i], box = $('#detail'), mi = miles(ui.home, r), a = actualFor(r), y = box.scrollTop;
     const P = [['Snow base', e.parts.cover], ['Open terrain', e.parts.terrain], ['Fresh snow', e.parts.fresh], ['Surface', e.parts.surface], ['Weather', e.parts.weather], ['Mountain size', e.parts.size]];
     const o = c.best, web = r.w && /^https?:\/\//.test(r.w) ? r.w : null;
-    box.innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(r.n)}</h2><button class="link save" aria-pressed="${isSaved(r)}">${isSaved(r) ? '★ Saved' : '☆ Save'}</button><p class="where">${STATE[r.s]}${countryOf(r.s) === 'Canada' ? ', Canada' : ''}${ui.home ? ' · ' + away(mi) : ''}${ik(r)}</p>
+    box.innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(r.n)}</h2><button class="link save" aria-pressed="${isSaved(r)}">${isSaved(r) ? '★ Saved' : '☆ Save'}</button><p class="where">${STATE[r.s]}${countryOf(r.s) === 'Canada' ? ', Canada' : ''}${ui.home ? ' · ' + away(mi) : ''}${V.place ? ` · ${near(miles(V.place, r))} mi from ${esc(V.place.name)}` : ''}${ik(r)}</p>
       <div class="score"><b>${e.q}</b><p><strong>${word(e.q)}</strong> for ${ui.day === now ? 'today' : nice(ui.day)}.<br>${outlook(i)}</p></div>
       ${mountainSVG(r, e)}
       ${seasonHTML(i)}
@@ -406,14 +452,17 @@
     BO: 'Bolivia', BR: 'Brazil', CO: 'Colombia', EC: 'Ecuador', GY: 'Guyana', PE: 'Peru', PY: 'Paraguay', SR: 'Suriname', UY: 'Uruguay', VE: 'Venezuela', FJ: 'Fiji', NC: 'New Caledonia', PG: 'Papua New Guinea' };
   for (const k in STATE) if (/[a-z]/.test(k[0])) HOMES[k.slice(1)] = STATE[k];
   /** Find a town, or a US ZIP code, with Open-Meteo's place search. "Town, ST" and "Town, State" narrow by state, province or country. */
-  async function findHome(text) {
+  async function places(text) {
     const [town, ...rest] = text.split(',').map(s => s.trim()), st = rest.join(' ').replace(/\d{5}.*/, '').trim(), zip = (text.match(/\b\d{5}\b/) || [])[0];
     let name = zip || town, want = st;
     if (!zip && !st) { const m = town.match(/^(.+?)\s+([A-Za-z]{2})$/); if (m && (STATE[m[2].toUpperCase()] || MORE[m[2].toUpperCase()])) { name = m[1]; want = m[2]; } }
     const full = (STATE[want.toUpperCase()] || MORE[want.toUpperCase()] || want).toLowerCase();
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=100&language=en${zip ? '&countryCode=US' : ''}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const all = ((await r.json()).results || []).filter(x => HOMES[x.country_code]), hit = zip ? all[0] : all.find(x => !full || fold(x.admin1 || '') === fold(full) || HOMES[x.country_code].toLowerCase() === full || x.country_code.toLowerCase() === full);
+    const all = ((await r.json()).results || []).filter(x => HOMES[x.country_code]); return zip ? all : all.filter(x => !full || fold(x.admin1 || '') === fold(full) || HOMES[x.country_code].toLowerCase() === full || x.country_code.toLowerCase() === full);
+  }
+  async function findHome(text) {
+    const hit = (await places(text))[0];
     return hit ? { name: `${hit.name}, ${/US|CA/.test(hit.country_code) && hit.admin1 || HOMES[hit.country_code]}`, lon: hit.longitude, lat: hit.latitude } : null;
   }
   const MORE = { AL: 'Alabama', AR: 'Arkansas', DC: 'District of Columbia', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', MO: 'Missouri', MS: 'Mississippi', NE: 'Nebraska', OK: 'Oklahoma', RI: 'Rhode Island', SC: 'South Carolina', TX: 'Texas' };
@@ -452,11 +501,15 @@
   /** Move the map to the chosen country, state or region. */
   function frame() {
     if (!ui.state) return country(1600, AREAS['United States']['Whole country']);
-    const c = RESORTS.filter(r => inState(r, ui.state)).map(r => r.c), x = c.map(p => p[0]), y = c.map(p => p[1]), p = pad();
+    fit(RESORTS.filter(r => inState(r, ui.state)).map(r => r.c), .45, 7.4);
+  }
+  /** Show all these points, with `edge` degrees to spare. */
+  function fit(c, edge, maxZoom, ground = 600) {
+    const x = c.map(p => p[0]), y = c.map(p => p[1]), p = pad();
     // the map counts padding it already has, so ask only for the difference
     const old = map.getPadding(), more = Object.fromEntries(Object.keys(p).map(k => [k, p[k] - (old[k] || 0)]));
-    const cam = map.cameraForBounds([[Math.min(...x) - .5, Math.min(...y) - .4], [Math.max(...x) + .5, Math.max(...y) + .4]], { padding: more, bearing: 0, pitch: 45, maxZoom: 7.4 });
-    if (cam && isFinite(cam.zoom) && isFinite(cam.center.lng)) SnowMap.fly({ center: cam.center, zoom: cam.zoom, pitch: 45, bearing: 0, padding: p, duration: 1600 }, 600);
+    const cam = map.cameraForBounds([[Math.min(...x) - edge, Math.min(...y) - edge], [Math.max(...x) + edge, Math.max(...y) + edge]], { padding: more, bearing: 0, pitch: 45, maxZoom });
+    if (cam && isFinite(cam.zoom) && isFinite(cam.center.lng)) SnowMap.fly({ center: cam.center, zoom: cam.zoom, pitch: 45, bearing: 0, padding: p, duration: 1600 }, ground);
   }
 
   function tip(ev) {
@@ -523,7 +576,8 @@
       try { const h = await findHome(text); if (h) { $('#home-in').value = ''; setHome(h); } else say(/^[a-z]\d[a-z]/i.test(text) ? 'Canadian postal codes are not in the search. Try your town, like “Canmore, AB”.' : 'No place found. Try “Town, State”, “Town, Province”, “Town, Country” or a US ZIP code.'); }
       catch (err) { say('The place search could not be reached. Try again, or pick on the map.'); }
     };
-    $('#search').oninput = list;
+    $('#search').oninput = () => V.on ? findVillage() : list(); $('#search').onkeydown = e => { if (e.key !== 'Enter' || !V.on) return; if (V.hits && V.hits.length) setVillage(V.hits[0]); else findVillage(true); };
+    document.querySelectorAll('#find button').forEach(b => b.onclick = () => findWhat(b.dataset.f === 'village'));
     document.querySelectorAll('#sort button').forEach(b => b.onclick = () => { ui.sort = b.dataset.s; document.querySelectorAll('#sort button').forEach(x => x.setAttribute('aria-pressed', x === b)); list(); });
     $('#day').oninput = e => setDay(+e.target.value); $('#date').onchange = e => { if (e.target.value) setDay(D.diff(D.start, e.target.value)); }; $('#play').innerHTML = PLAY; $('#play').onclick = play;
     $('#hide-list').onclick = () => showList(false, true); $('#show-list').onclick = () => showList(true, true);
