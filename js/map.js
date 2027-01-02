@@ -203,7 +203,7 @@
 
   S.create = async function (opts) {
     await Promise.race([Promise.all([...FELL.slice(0, 1), ...CAPS.slice(0, 1), ...ALG.slice(0, 1)].map(f => document.fonts.load(`24px "${f}"`))), new Promise(r => setTimeout(r, 3500))]);
-    const map = S.map = new maplibregl.Map(Object.assign({ container: 'map', style: style(), maxPitch: 80, minZoom: 1.5, maxZoom: 14.5, attributionControl: false, centerClampedToGround: false, canvasContextAttributes: { antialias: true } }, opts));
+    const map = S.map = new maplibregl.Map(Object.assign({ container: 'map', style: style(), maxPitch: 80, minZoom: 1.5, maxZoom: 16.5, attributionControl: false, centerClampedToGround: false, canvasContextAttributes: { antialias: true } }, opts));
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-left');
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');

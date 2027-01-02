@@ -12,4 +12,4 @@ Plain HTML, CSS and JavaScript with no build step. Open `index.html`, or serve t
 
 Snow depth, trails open and dirt figures are estimates. Check the resort and road conditions before you travel.
 
-Data: OpenSkiMap / OpenStreetMap contributors (ODbL), OpenFreeMap, Mapzen terrain on AWS, Overture Maps (trails and lifts, from OpenStreetMap), ESA WorldCover 2021 (tree cover, CC BY 4.0), Open-Meteo (CC BY 4.0, non-commercial use), NOAA RCC-ACIS, NOAA GHCN-Daily (includes Environment Canada stations), USDA NRCS. Map libraries and their licenses are in `lib/`.
+Data: OpenSkiMap / OpenStreetMap contributors (ODbL), OpenFreeMap, Mapzen terrain on AWS, Overture Maps (trails, lifts, buildings, roads, water and peaks, from OpenStreetMap, Microsoft, Google and others), ESA WorldCover 2021 (land cover, CC BY 4.0), Open-Meteo (CC BY 4.0, non-commercial use), NOAA RCC-ACIS, NOAA GHCN-Daily (includes Environment Canada stations), USDA NRCS. Map libraries and their licenses are in `lib/`.
