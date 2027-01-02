@@ -40,11 +40,13 @@
   }
 
   /** Merge the local best model with the European one. Best model alone through `trust` hours, then the average:
-   *  far out, a single model often puts too much (or too little) in one storm. */
-  function blend(h, trust) {
+   *  far out, a single model often puts too much (or too little) in one storm. Mountains with their own local model (`name`)
+   *  average the two throughout: in Canada that cut the error against mountain snow pillows by about a third. */
+  function blend(h, trust, name) {
+    if (name) trust = 0;
     const pick = v => {
-      const a = h[v + '_best_match'] || h[v], b = h[v + '_ecmwf_ifs025'];
-      return a.map((x, i) => i < trust || !b || b[i] == null ? x : x == null ? b[i] : (x + b[i]) / 2);
+      const a = h[v + '_' + (name || 'best_match')] || h[v], b = h[v + '_ecmwf_ifs025'];
+      return a.map((x, i) => !b || b[i] == null ? x : x == null ? b[i] : i < trust ? x : (x + b[i]) / 2);
     };
     return { t: pick('temperature_2m'), p: pick('precipitation'), g: pick('wind_gusts_10m') };
   }
@@ -60,7 +62,7 @@
       for (let h = d * 24; h < d * 24 + 24; h++) {
         const t = hours.t[h]; if (t == null) continue;
         any = true;
-        const p = hours.p[h] || 0;
+        const p = (hours.p[h] || 0) * (res.pf || 1);      // pf: models run dry in some ranges; measured against snow pillows
         day.hi = Math.max(day.hi, t); day.lo = Math.min(day.lo, t); day.p += p;
         const hr = h % 24;
         if (hr >= 8 && hr <= 16) day.g = Math.max(day.g, hours.g[h] || 0);

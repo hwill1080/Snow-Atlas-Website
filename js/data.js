@@ -75,17 +75,19 @@
     const resume = Math.min(D.now - 3, D.days[0].length - 2), past = D.now - resume;
     const fresh = !D.days.length || resume < 0 || past > 90, P = fresh ? 92 : past;
     const heavy = P > 12, size = heavy ? 39 : 78, out = new Array(RESORTS.length), jobs = [];
-    for (let i = 0; i < RESORTS.length; i += size) jobs.push(i);
+    // mountains that share a pair of weather models go in one request
+    const groups = {}; RESORTS.forEach((r, i) => (groups[r.wm || ''] = groups[r.wm || ''] || []).push(i));
+    for (const g of Object.values(groups)) for (let i = 0; i < g.length; i += size) jobs.push(g.slice(i, i + size));
     let newStart = null, done = 0;
-    const batch = async i => {
-      const b = RESORTS.slice(i, i + size);
+    const batch = async ids => {
+      const b = ids.map(i => RESORTS[i]), wm = b[0].wm;
       const q = f => b.map(f).join(',');
-      const j = await patient(`https://api.open-meteo.com/v1/forecast?latitude=${q(r => r.c[1])}&longitude=${q(r => r.c[0])}&elevation=${q(r => Math.round((r.lo + r.hi) / 2))}&hourly=temperature_2m,precipitation,wind_gusts_10m&past_days=${P}&forecast_days=16&timezone=auto&models=best_match,ecmwf_ifs025`);
+      const j = await patient(`https://api.open-meteo.com/v1/forecast?latitude=${q(r => r.c[1])}&longitude=${q(r => r.c[0])}&elevation=${q(r => Math.round((r.lo + r.hi) / 2))}&hourly=temperature_2m,precipitation,wind_gusts_10m&past_days=${P}&forecast_days=16&timezone=auto&models=${wm || 'best_match'},ecmwf_ifs025`);
       spend(weigh(b.length, P + 16));
       j.forEach((w, k) => {
-        const h = w.hourly, t0 = h.time[0].slice(0, 10), n = i + k, at = diff(D.start, t0);
+        const h = w.hourly, t0 = h.time[0].slice(0, 10), n = ids[k], at = diff(D.start, t0);
         const old = fresh ? [] : D.days[n].slice(0, Math.max(0, at));
-        const days = M.run(RESORTS[n], M.blend(h, (diff(t0, D.today) + 2) * 24), old.length ? old[old.length - 1].st : null);
+        const days = M.run(RESORTS[n], M.blend(h, (diff(t0, D.today) + 2) * 24, wm), old.length ? old[old.length - 1].st : null);
         out[n] = old.concat(days); if (fresh) newStart = newStart || t0;
       });
       done++; if (heavy && D.onprogress) D.onprogress(done / jobs.length);
@@ -94,6 +96,30 @@
     if (fresh) { D.past = D.days.length && D.days[0].length ? pastBefore(diff(D.start, newStart)) : null; D.start = newStart; }
     D.days = out;
     D.now = diff(D.start, D.today);
+  }
+
+  /* Stations outside the US (type G) come from NOAA's worldwide daily archive: one file a year, over 1 GB, in order of date.
+     Browsers may read parts of it, so find where each of the newest days starts, then read the part of the day that holds Canada
+     (always within the first megabyte when checked). */
+  const ARCHIVE = 'https://noaa-ghcn-pds.s3.amazonaws.com/csv/by_year/', sizes = {};
+  async function bytes(year, a, b) { const r = await fetch(ARCHIVE + year + '.csv', { headers: { Range: a < 0 ? `bytes=${a}` : `bytes=${a}-${b}` } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
+  async function size(year) { const r = await fetch(ARCHIVE + year + '.csv', { method: 'HEAD' }), n = +r.headers.get('content-length'); if (!r.ok || !n) throw new Error('HTTP ' + r.status); return sizes[year] = n; }
+  async function archive(got) {
+    let year = +D.today.slice(0, 4); try { await size(year); } catch (e) { await size(--year); }          // no file yet on the first days of January
+    const row = (await bytes(year, -400)).trim().split('\n').pop().split(','), last = row[1].replace(/(....)(..)(..)/, '$1-$2-$3');
+    const days = [0, 1, 2].map(n => add(last, -n)), older = +days[2].slice(0, 4);
+    if (older !== year) await size(older);
+    await Promise.all(days.map(async day => {
+      const y = +day.slice(0, 4), key = day.replace(/-/g, ''); let lo = 0, hi = sizes[y] - 400;
+      while (hi - lo > 20000) {                                 // three looks at a time narrows it fourfold
+        const q = (hi - lo) / 4, at = [1, 2, 3].map(n => Math.floor(lo + q * n)), ks = await Promise.all(at.map(async x => (await bytes(y, x, x + 200)).split('\n')[1].split(',')[1]));
+        const n = ks.filter(k => k < key).length; if (n < 3) hi = at[n]; if (n) lo = at[n - 1];
+      }
+      for (const l of (await bytes(y, lo, Math.min(sizes[y], lo + 1080000))).split('\n')) {
+        const [id, date, el, v, , flag] = l.split(',');
+        if (el === 'SNWD' && !flag && date === key && STATIONS.s[id] && l.split(',').length > 6 && (!got[id] || got[id][0] < day)) got[id] = [day, Math.round(v / 10)];
+      }
+    }));
   }
 
   async function measured() {
@@ -108,6 +134,7 @@
     for (let i = 0; i < s.length; i += 120) jobs.push(json(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${s.slice(i, i + 120).join(',')}&elements=SNWD&duration=DAILY&beginDate=${from}&endDate=${D.today}`).then(r => r.forEach(x => {
       const v = ((x.data[0] || {}).values || []).filter(z => z.value != null).pop(); if (v) got[x.stationTriplet] = [v.date.slice(0, 10), inch(v.value)];
     })));
+    if (ids.some(k => STATIONS.s[k][0] === 'G')) jobs.push(archive(got));
     const res = await Promise.allSettled(jobs);
     if (res.every(r => r.status === 'rejected')) throw new Error('stations');
     // keep only recent readings

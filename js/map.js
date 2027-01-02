@@ -99,7 +99,7 @@
       tint: { type: 'raster', tiles: [tiles('tint')], tileSize: 512, maxzoom: 9 },
       contours: { type: 'vector', maxzoom: 14, tiles: [demSource.contourProtocolUrl({ multiplier: 3.28084, thresholds: { 2: [1000, 5000], 8: [500, 2500], 10: [200, 1000], 13: [100, 500] }, elevationKey: 'ele', levelKey: 'level', contourLayer: 'contours' })] },
       trailnames: { type: 'geojson', data: empty }, grid: { type: 'geojson', data: graticule() }, rings: { type: 'geojson', data: empty }, ringlab: { type: 'geojson', data: empty },
-      resorts: { type: 'geojson', data: empty, attribution: 'Ski areas: OpenSkiMap · Weather: Open-Meteo · Depths: NOAA, USDA' }
+      resorts: { type: 'geojson', data: empty, attribution: 'Ski areas: OpenSkiMap · Weather: Open-Meteo · Depths: NOAA, USDA, Environment Canada' }
     },
     layers: [
       { id: 'land', type: 'background', paint: { 'background-color': '#eadbb5' } },
@@ -120,7 +120,7 @@
       { id: 'tint', type: 'raster', source: 'tint', paint: { 'raster-opacity': z(9, 0.92, 10.2, 0), 'raster-fade-duration': 120 } },
       { id: 'rings', type: 'line', source: 'rings', paint: { 'line-color': '#8c2f22', 'line-width': ['get', 'w'], 'line-opacity': 0.75, 'line-dasharray': [3, 2] } },
       { id: 'ringlab', type: 'symbol', source: 'ringlab', layout: { 'text-field': ['get', 't'], 'text-font': FELL, 'text-size': 13, 'text-allow-overlap': false }, paint: { 'text-color': '#8c2f22', 'text-halo-color': '#efe2c0', 'text-halo-width': 1.6 } },
-      { id: 'statename', type: 'symbol', source: 'base', 'source-layer': 'place', minzoom: 2.9, maxzoom: 8, filter: ['==', ['get', 'class'], 'state'], layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': CAPS, 'text-size': z(2.9, 9.5, 3.5, 11, 7, 22), 'text-letter-spacing': 0.14, 'text-max-width': 7 }, paint: { 'text-color': '#6d5338', 'text-halo-color': 'rgba(236,222,186,.85)', 'text-halo-width': 1.3 } },
+      { id: 'statename', type: 'symbol', source: 'base', 'source-layer': 'place', minzoom: 2.9, maxzoom: 8, filter: ['match', ['get', 'class'], ['state', 'province'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': CAPS, 'text-size': z(2.9, 9.5, 3.5, 11, 7, 22), 'text-letter-spacing': 0.14, 'text-max-width': 7 }, paint: { 'text-color': '#6d5338', 'text-halo-color': 'rgba(236,222,186,.85)', 'text-halo-width': 1.3 } },
       { id: 'city', type: 'symbol', source: 'base', 'source-layer': 'place', minzoom: 5, filter: ['match', ['get', 'class'], ['city', 'town'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': FELL, 'text-size': z(5, 12, 11, 17), 'symbol-sort-key': ['get', 'rank'] }, paint: { 'text-color': '#4a3725', 'text-halo-color': '#ecdeba', 'text-halo-width': 1.4 } },
       { id: 'peak', type: 'symbol', source: 'base', 'source-layer': 'mountain_peak', minzoom: 9, filter: ['has', 'ele_ft'], layout: { visibility: 'none', 'text-field': ['concat', '▲ ', ['coalesce', ['get', 'name:en'], ['get', 'name'], ''], '\n', ['to-string', ['get', 'ele_ft']], ' ft'], 'text-font': FELL, 'text-size': 13 }, paint: { 'text-color': '#3c5a78', 'text-halo-color': '#f6ecd3', 'text-halo-width': 1.7 } },
       { id: 'contourlab', type: 'symbol', source: 'contours', 'source-layer': 'contours', minzoom: 7, filter: ['all', ['>', ['get', 'ele'], 0], ['==', ['get', 'level'], 1]], layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 240, 'text-max-angle': 60, 'text-field': ['concat', ['number-format', ['get', 'ele'], {}], ' ft'], 'text-font': FELL, 'text-size': 12.5, 'text-padding': 4 }, paint: { 'text-color': '#5a3420', 'text-halo-color': '#ecdcb4', 'text-halo-width': 1.5 } },
@@ -203,7 +203,7 @@
 
   S.create = async function (opts) {
     await Promise.race([Promise.all([...FELL.slice(0, 1), ...CAPS.slice(0, 1), ...ALG.slice(0, 1)].map(f => document.fonts.load(`24px "${f}"`))), new Promise(r => setTimeout(r, 3500))]);
-    const map = S.map = new maplibregl.Map(Object.assign({ container: 'map', style: style(), maxPitch: 80, minZoom: 2, maxZoom: 14.5, attributionControl: false, centerClampedToGround: false, canvasContextAttributes: { antialias: true } }, opts));
+    const map = S.map = new maplibregl.Map(Object.assign({ container: 'map', style: style(), maxPitch: 80, minZoom: 1.5, maxZoom: 14.5, attributionControl: false, centerClampedToGround: false, canvasContextAttributes: { antialias: true } }, opts));
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-left');
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');

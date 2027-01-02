@@ -132,6 +132,7 @@ details{padding:12px 0;font-size:14.5px}summary{cursor:pointer;font-size:15.5px}
 #places{position:absolute;left:340px;top:26px;display:flex;flex-wrap:wrap;gap:6px;z-index:2;right:405px}
 #places button,.chip{border:1px solid var(--ink);background:var(--paper);padding:4px 10px;font-size:15px}
 #places button:hover,.chip:hover{background:var(--paper2)}
+#places .areas{display:flex;flex:none;margin-right:4px;background:var(--paper)}#places .areas button{white-space:nowrap;flex:none;border:0;border-right:1px solid var(--ink)}#places .areas button:last-child{border-right:0}#places .areas button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #toggle-left{display:none;position:absolute;z-index:4}
 #tip{position:absolute;z-index:6;pointer-events:none;background:var(--paper);border:1px solid var(--ink);padding:6px 10px;max-width:240px;line-height:1.25;box-shadow:0 2px 6px rgba(50,30,10,.3)}
 #tip b{font:400 18px var(--fell2)}#tip div{font-size:15px;font-variant-numeric:lining-nums}

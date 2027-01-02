@@ -2,11 +2,14 @@
   'use strict';
   const $ = s => document.querySelector(s), D = SnowData, M = SnowModel, IN = 1 / 2.54, FT = 3.28084;
   const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+  const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();      // so “Cote” finds “Côte”
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = n => Math.round(n).toLocaleString('en-US'), inch = cm => { const v = cm * IN; return v > 0 && v < 0.95 ? (v < 0.1 ? '0' : v.toFixed(1)) : String(Math.round(v)); };
   const F = c => Math.round(c * 1.8 + 32);
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sa-' + k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sa-' + k, JSON.stringify(v)); } catch (e) { } } };
-  const STATE = { AK: 'Alaska', AZ: 'Arizona', CA: 'California', CO: 'Colorado', CT: 'Connecticut', IA: 'Iowa', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', MA: 'Massachusetts', MD: 'Maryland', ME: 'Maine', MI: 'Michigan', MN: 'Minnesota', MT: 'Montana', NC: 'North Carolina', ND: 'North Dakota', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NV: 'Nevada', NY: 'New York', OR: 'Oregon', PA: 'Pennsylvania', SD: 'South Dakota', TN: 'Tennessee', UT: 'Utah', VA: 'Virginia', VT: 'Vermont', WA: 'Washington', WI: 'Wisconsin', WV: 'West Virginia', WY: 'Wyoming' };
+  const STATE = { AK: 'Alaska', AZ: 'Arizona', CA: 'California', CO: 'Colorado', CT: 'Connecticut', IA: 'Iowa', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', MA: 'Massachusetts', MD: 'Maryland', ME: 'Maine', MI: 'Michigan', MN: 'Minnesota', MT: 'Montana', NC: 'North Carolina', ND: 'North Dakota', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NV: 'Nevada', NY: 'New York', OR: 'Oregon', PA: 'Pennsylvania', SD: 'South Dakota', TN: 'Tennessee', UT: 'Utah', VA: 'Virginia', VT: 'Vermont', WA: 'Washington', WI: 'Wisconsin', WV: 'West Virginia', WY: 'Wyoming',
+    AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', NT: 'Northwest Territories', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Quebec', SK: 'Saskatchewan', YT: 'Yukon' };
+  const CANADA = 'BC AB SK MB ON QC NB NS PE NL YT NT'.split(' '), countryOf = s => CANADA.includes(s) ? 'Canada' : 'United States';
 
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const SNOW = ['#dbe3dd', '#bfd2d3', '#9abbc7', '#739fb6', '#517f9f', '#3b6189', '#2e4672', '#262f5a'].map(hex);
@@ -84,8 +87,9 @@
   /** Every forecast day for a mountain, best score first. */
   const outlookDays = i => { bests = bests || []; return bests[i] = bests[i] || Array.from({ length: D.horizon() - now + 1 }, (_, k) => ({ day: now + k, q: evalDay(now + k)[i].q })).sort((a, b) => b.q - a.q || a.day - b.day); };
   const key = r => r.n + r.s, isSaved = r => ui.saved.includes(key(r));
-  const REGION = { Northeast: 'CT MA ME NH NJ NY PA RI VT', Southeast: 'MD NC TN VA WV', Midwest: 'IA IL IN MI MN ND SD WI', Rockies: 'CO ID MT NM UT WY', 'Far West': 'AZ CA NV OR WA', Alaska: 'AK' };
-  const inState = (r, s) => !s || (REGION[s] ? REGION[s].split(' ').includes(r.s) : r.s === s);
+  const REGION = { Northeast: 'CT MA ME NH NJ NY PA RI VT', Southeast: 'MD NC TN VA WV', Midwest: 'IA IL IN MI MN ND SD WI', Rockies: 'CO ID MT NM UT WY', 'Far West': 'AZ CA NV OR WA', Alaska: 'AK',
+    'Western Canada': 'BC AB YT NT', 'Canadian Prairies': 'SK MB', 'Eastern Canada': 'ON QC', 'Atlantic Canada': 'NB NS PE NL' };
+  const inState = (r, s) => !s || (AREAS[s] ? countryOf(r.s) === s : REGION[s] ? REGION[s].split(' ').includes(r.s) : r.s === s);
   const share = (r, ks) => { const t = r.d.reduce((a, b) => a + b, 0); return t ? ks.reduce((a, k) => a + r.d[k], 0) / t : 0; };
   const goodFor = (r, g) => !g || (g === 'easy' ? r.d[0] >= 4 && share(r, [0]) >= 0.33 : g === 'hard' ? r.d[2] + r.d[3] >= 8 && share(r, [2, 3]) >= 0.4 : g === 'woods' ? r.gl > 0 : r.nt > 0);
   const fair = e => e.rain[0] < 1 && e.baseHi < 3 && e.ice < 35;
@@ -202,8 +206,8 @@
   const away = mi => { if (mi > 650) return `${num(mi)} mi away`; const h = mi * 1.22 / 52, t = h < 0.9 ? Math.max(10, Math.round(h * 12) * 5) + ' min' : (Math.round(h * 2) / 2) + ' hr'; return `${num(mi)} mi, about ${t} drive`; };
   const ik = r => r.k ? ` · <span class="ik">${r.k === 2 ? 'Ikon' : 'Ikon bonus'}</span>` : '';
   function list() {
-    const q = $('#search').value.trim().toLowerCase(), ol = $('#list');
-    let L = q ? RESORTS.map((r, i) => ({ r, i, v: value(ui.mode, i, evals[i], ui.day, MODES[ui.mode].sub), mi: miles(ui.home, r) })).filter(o => (o.r.n + ' ' + STATE[o.r.s]).toLowerCase().includes(q)) : shown.slice();
+    const q = fold($('#search').value.trim()), ol = $('#list');
+    let L = q ? RESORTS.map((r, i) => ({ r, i, v: value(ui.mode, i, evals[i], ui.day, MODES[ui.mode].sub), mi: miles(ui.home, r) })).filter(o => fold(o.r.n + ' ' + STATE[o.r.s] + ' ' + countryOf(o.r.s)).includes(q)) : shown.slice();
     L.sort(ui.sort === 'near' ? (a, b) => a.mi - b.mi : (a, b) => (MODES[ui.mode].less ? a.v - b.v : b.v - a.v) || a.mi - b.mi);
     $('#list-title').textContent = q ? `${L.length} found` : `${shown.length} ${shown.length === 1 ? 'mountain' : 'mountains'}`;
     ol.innerHTML = '';
@@ -299,7 +303,7 @@
     const q = D.season(i, ui.day); if (!q) return ''; const t = q.cm;
     const by = ui.day === now ? 'so far' : ui.day < now ? `through ${nice(ui.day, { month: 'long', day: 'numeric' })}` : `expected by ${nice(ui.day, { month: 'long', day: 'numeric' })}`;
     return `<h3>Snowfall this season</h3><div class="season"><b>${inch(t[1])}″</b><p>${by}, since October 1, at mid-mountain.<br>Summit ${inch(t[2])}″ · Base ${inch(t[0])}″</p></div>
-      <p class="note">Natural snow only, estimated from weather data${q.checked ? ' and adjusted to season totals measured by NOAA observers nearby' : ''}. A resort’s own total can differ, because each measures in its own spot and starts on its own date.</p>`;
+      <p class="note">Natural snow only, estimated from weather data${q.checked ? ' and adjusted to season totals measured by observers nearby' : ''}. A resort’s own total can differ, because each measures in its own spot and starts on its own date.</p>`;
   }
   /** What the resort has on its trails, beside what nature put on the ground around it. */
   function reportHTML(r, e, a, i) {
@@ -327,7 +331,7 @@
     const i = ui.sel, r = RESORTS[i], e = evals[i], c = D.cal[i], box = $('#detail'), mi = miles(ui.home, r), a = actualFor(r), y = box.scrollTop;
     const P = [['Snow base', e.parts.cover], ['Open terrain', e.parts.terrain], ['Fresh snow', e.parts.fresh], ['Surface', e.parts.surface], ['Weather', e.parts.weather], ['Mountain size', e.parts.size]];
     const o = c.best, web = r.w && /^https?:\/\//.test(r.w) ? r.w : null;
-    box.innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(r.n)}</h2><button class="link save" aria-pressed="${isSaved(r)}">${isSaved(r) ? '★ Saved' : '☆ Save'}</button><p class="where">${STATE[r.s]}${ui.home ? ' · ' + away(mi) : ''}${ik(r)}</p>
+    box.innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(r.n)}</h2><button class="link save" aria-pressed="${isSaved(r)}">${isSaved(r) ? '★ Saved' : '☆ Save'}</button><p class="where">${STATE[r.s]}${countryOf(r.s) === 'United States' ? '' : ', ' + countryOf(r.s)}${ui.home ? ' · ' + away(mi) : ''}${ik(r)}</p>
       <div class="score"><b>${e.q}</b><p><strong>${word(e.q)}</strong> for ${ui.day === now ? 'today' : nice(ui.day)}.<br>${outlook(i)}</p></div>
       ${mountainSVG(r, e)}
       ${seasonHTML(i)}
@@ -384,16 +388,17 @@
     map.getSource('rings').setData({ type: 'FeatureCollection', features: f });
     map.getSource('ringlab').setData({ type: 'FeatureCollection', features: R.map(m => ({ type: 'Feature', properties: { t: num(m) + ' miles' }, geometry: { type: 'Point', coordinates: circle(ui.home, m)[80] } })) });
   }
-  /** Find a US town or ZIP code with Open-Meteo's place search. "Town, ST" and "Town, State" narrow by state. */
+  const HOMES = { US: 'United States', CA: 'Canada' };
+  /** Find a town, or a US ZIP code, with Open-Meteo's place search. "Town, ST" and "Town, State" narrow by state, province or country. */
   async function findHome(text) {
     const [town, ...rest] = text.split(',').map(s => s.trim()), st = rest.join(' ').replace(/\d{5}.*/, '').trim(), zip = (text.match(/\b\d{5}\b/) || [])[0];
     let name = zip || town, want = st;
     if (!zip && !st) { const m = town.match(/^(.+?)\s+([A-Za-z]{2})$/); if (m && (STATE[m[2].toUpperCase()] || MORE[m[2].toUpperCase()])) { name = m[1]; want = m[2]; } }
     const full = (STATE[want.toUpperCase()] || MORE[want.toUpperCase()] || want).toLowerCase();
-    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=100&language=en&countryCode=US`);
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=100&language=en${zip ? '&countryCode=US' : ''}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const all = ((await r.json()).results || []).filter(x => x.country_code === 'US'), hit = zip ? all[0] : all.find(x => !full || (x.admin1 || '').toLowerCase() === full);
-    return hit ? { name: `${hit.name}, ${hit.admin1 || 'US'}`, lon: hit.longitude, lat: hit.latitude } : null;
+    const all = ((await r.json()).results || []).filter(x => HOMES[x.country_code]), hit = zip ? all[0] : all.find(x => !full || fold(x.admin1 || '') === fold(full) || HOMES[x.country_code].toLowerCase() === full || x.country_code.toLowerCase() === full);
+    return hit ? { name: `${hit.name}, ${hit.admin1 || HOMES[hit.country_code]}`, lon: hit.longitude, lat: hit.latitude } : null;
   }
   const MORE = { AL: 'Alabama', AR: 'Arkansas', DC: 'District of Columbia', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', MO: 'Missouri', MS: 'Mississippi', NE: 'Nebraska', OK: 'Oklahoma', RI: 'Rhode Island', SC: 'South Carolina', TX: 'Texas' };
   function setHome(h) { ui.home = h; store.set('home', h); home(); draw(); }
@@ -402,23 +407,37 @@
 
   // ---------- start ----------
   function reset() { now = D.now; cache.clear(); maxes = {}; bests = null; bare = new Map(); }
-  function country(d) {
+  /** Fit a whole country between the panels: middle longitude and latitude, and width in degrees. */
+  function country(d, [lng, lat, span]) {
     const p = pad(), w = innerWidth - p.left - p.right - 20;
-    SnowMap.fly({ center: [-96.2, wide() ? 38.6 : 37.5], zoom: Math.max(2.1, Math.log2(w * 360 / (58 * 512)) + 0.1), pitch: 48, bearing: 0, duration: d, padding: p }, 500);
+    SnowMap.fly({ center: [lng, wide() ? lat : lat - 1.1], zoom: Math.max(wide() ? 2.1 : 1.6, Math.log2(w * 360 / (span * 512)) + 0.1), pitch: 48, bearing: 0, duration: d, padding: p }, 500);
   }
-  const PLACES = { 'Whole country': [-97.5, 38.6, 3.75, 42, 0], Northeast: [-73.4, 43.2, 6, 52, 0], Midwest: [-88.5, 45, 5.5, 50, 0], Rockies: [-107.3, 39.8, 6, 56, 0, 2400], Utah: [-111.3, 41.6, 6, 56, 0, 2000], Tahoe: [-120, 38.7, 6.8, 58, 0, 1500], Northwest: [-120.2, 46, 5.7, 54, 0, 700], Alaska: [-149, 61.2, 5.5, 52, 0] };
-  const go = (p, d) => p === PLACES['Whole country'] ? country(d) : SnowMap.fly({ center: [p[0], p[1]], zoom: p[2] - (innerWidth < 1300 ? .35 : 0) - (wide() ? 0 : .9), pitch: p[3], bearing: p[4], padding: pad(), duration: d }, p[5] || 0);
+  const AREAS = {
+    'United States': { 'Whole country': [-96.2, 38.6, 58], Northeast: [-73.4, 43.2, 6, 52, 0], Midwest: [-88.5, 45, 5.5, 50, 0], Rockies: [-107.3, 39.8, 6, 56, 0, 2400], Utah: [-111.3, 41.6, 6, 56, 0, 2000], Tahoe: [-120, 38.7, 6.8, 58, 0, 1500], Northwest: [-120.2, 46, 5.7, 54, 0, 700], Alaska: [-149, 61.2, 5.5, 52, 0] },
+    Canada: { 'All of Canada': [-94, 53.5, 84], 'BC coast': [-123.6, 49.6, 6.3, 54, 0, 800], 'BC interior': [-119, 50.1, 6.4, 54, 0, 1200], 'Alberta Rockies': [-115.6, 51.1, 6.6, 56, 0, 1800], Prairies: [-106, 51.8, 4.9, 46, 0, 600], Ontario: [-80.3, 44.9, 6, 50, 0, 200], 'Quebec': [-72.3, 46.3, 6.1, 52, 0, 300], Atlantic: [-61.8, 47, 5.4, 50, 0, 100] }
+  };
+  const go = (p, d) => p.length === 3 ? country(d, p) : SnowMap.fly({ center: [p[0], p[1]], zoom: p[2] - (innerWidth < 1300 ? .35 : 0) - (wide() ? 0 : .9), pitch: p[3], bearing: p[4], padding: pad(), duration: d }, p[5] || 0);
 
   function close3D(i) {
     const p = pad(), r = RESORTS[i]; if (wide()) p.bottom += 90;
     SnowMap.fly({ center: r.mc, zoom: Mountain3D.zoomFor(r.h, r.c[1], Math.min(innerWidth - p.left - p.right, (innerHeight - p.top - p.bottom) * 1.5)), pitch: 62, bearing: r.b, duration: 3200, padding: p }, r.lo + (r.hi - r.lo) * 0.4);
   }
-  /** Move the map to the chosen state or region. */
+  /** Jump buttons: first the country, then its regions. */
+  function placesUI(area) {
+    if (!AREAS[area]) area = 'United States'; const nav = $('#places'), P = AREAS[area]; nav.innerHTML = '';
+    const pick = el('<div class="seg areas" role="group" aria-label="Country"></div>');
+    for (const k in AREAS) { const b = el(`<button aria-pressed="${k === area}">${k}</button>`); b.onclick = () => { store.set('area', k); placesUI(k); go(Object.values(AREAS[k])[0], 2200); nav.querySelectorAll('.areas button')[Object.keys(AREAS).indexOf(k)].focus({ preventScroll: true }); }; pick.append(b); }
+    nav.append(pick);
+    for (const k in P) { const b = el(`<button>${k}</button>`); b.onclick = () => go(P[k], 2200); nav.append(b); }
+  }
+  /** Move the map to the chosen country, state or region. */
   function frame() {
-    if (!ui.state) return country(1600);
+    if (!ui.state) return country(1600, AREAS['United States']['Whole country']);
     const c = RESORTS.filter(r => inState(r, ui.state)).map(r => r.c), x = c.map(p => p[0]), y = c.map(p => p[1]), p = pad();
-    const cam = map.cameraForBounds([[Math.min(...x) - .5, Math.min(...y) - .4], [Math.max(...x) + .5, Math.max(...y) + .4]], { padding: p, bearing: 0, pitch: 45, maxZoom: 7.4 });
-    if (cam) SnowMap.fly({ center: cam.center, zoom: cam.zoom, pitch: 45, bearing: 0, padding: p, duration: 1600 }, 600);
+    // the map counts padding it already has, so ask only for the difference
+    const old = map.getPadding(), more = Object.fromEntries(Object.keys(p).map(k => [k, p[k] - (old[k] || 0)]));
+    const cam = map.cameraForBounds([[Math.min(...x) - .5, Math.min(...y) - .4], [Math.max(...x) + .5, Math.max(...y) + .4]], { padding: more, bearing: 0, pitch: 45, maxZoom: 7.4 });
+    if (cam && isFinite(cam.zoom) && isFinite(cam.center.lng)) SnowMap.fly({ center: cam.center, zoom: cam.zoom, pitch: 45, bearing: 0, padding: p, duration: 1600 }, 600);
   }
 
   function tip(ev) {
@@ -455,14 +474,14 @@
     if (D.horizon() < D.now) { $('#status').textContent = 'Fetching this week’s weather…'; const r = await D.refresh(); if (!r.weather) { clearTimeout(slow); $('#status').textContent = 'Could not reach the weather service. Check your connection and reload.'; return; } }
     reset(); ui.day = now;
     showList(store.get('list', true));
-    const p = PLACES['Whole country'];
-    map = await SnowMap.create({ center: [p[0], p[1]], zoom: p[2] - .3, pitch: 20, bearing: 0 });
+    const p = Object.values(AREAS[store.get('area', '')] || AREAS['United States'])[0];
+    map = await SnowMap.create({ center: [p[0], p[1]], zoom: wide() ? 3.2 : 2, pitch: 20, bearing: 0 });
     clearTimeout(slow); $('#status').textContent = '';
     SnowMap.addPins([...new Set([SNOW, TRAIL, HEAT, DROP, DIRT, GRADE, RAIN, WARM, WIND, ICE].flat().map(rgb))]);
     modesUI(); timeUI(); home(); draw(true); go(p, 1600);
     Mountain3D.onchange = modelKey; Mountain3D.on = store.get('3d', true); $('#f-3d').checked = Mountain3D.on; Mountain3D.start(map);
     $('#f-3d').onchange = e => { store.set('3d', e.target.checked); Mountain3D.enable(e.target.checked); };
-    const nav = $('#places'); for (const k in PLACES) { const b = el(`<button>${k}</button>`); b.onclick = () => go(PLACES[k], 2200); nav.append(b); }
+    placesUI(store.get('area', 'United States'));
 
     map.on('mousemove', tip); map.on('mouseout', () => { $('#tip').hidden = true; }); map.on('movestart', () => { $('#tip').hidden = true; });
     map.on('click', ev => {
@@ -471,7 +490,7 @@
     });
     $('#f-ikon').onchange = e => { ui.ikon = e.target.checked; draw(); }; $('#f-bonus').onchange = e => { ui.bonus = e.target.checked; draw(); }; $('#f-open').onchange = e => { ui.open = e.target.checked; draw(); };
     const has = new Set(RESORTS.map(r => r.s));
-    $('#f-state').innerHTML = `<option value="">Everywhere</option><optgroup label="Regions">${Object.keys(REGION).filter(k => k !== 'Alaska').map(k => `<option>${k}</option>`).join('')}</optgroup><optgroup label="States">${Object.keys(STATE).filter(k => has.has(k)).sort((a, b) => STATE[a] < STATE[b] ? -1 : 1).map(k => `<option value="${k}">${STATE[k]}</option>`).join('')}</optgroup>`;
+    $('#f-state').innerHTML = `<option value="">Everywhere</option><optgroup label="Countries">${Object.keys(AREAS).map(k => `<option>${k}</option>`).join('')}</optgroup>${Object.keys(AREAS).map(c => `<optgroup label="${c}: regions">${Object.keys(REGION).filter(k => k !== 'Alaska' && countryOf(REGION[k].split(' ')[0]) === c).map(k => `<option>${k}</option>`).join('')}</optgroup><optgroup label="${c}: ${c === 'Canada' ? 'provinces' : 'states'}">${Object.keys(STATE).filter(k => has.has(k) && countryOf(k) === c).sort((a, b) => STATE[a] < STATE[b] ? -1 : 1).map(k => `<option value="${k}">${STATE[k]}</option>`).join('')}</optgroup>`).join('')}`;
     $('#f-fair').onchange = e => { ui.fair = e.target.checked; draw(); }; $('#f-saved').onchange = e => { ui.savedOnly = e.target.checked; draw(); };
     $('#f-for').onchange = e => { ui.good = e.target.value; draw(); }; $('#f-drop').oninput = e => { ui.drop = +e.target.value; soon(); };
     $('#f-state').onchange = e => { ui.state = e.target.value; draw(); frame(); };
@@ -482,7 +501,7 @@
     $('#home-form').onsubmit = async e => {
       e.preventDefault(); const text = $('#home-in').value.trim(), say = t => { $('#home-name').textContent = t; }; if (!text) return;
       say('Looking…');
-      try { const h = await findHome(text); if (h) { $('#home-in').value = ''; setHome(h); } else say('No US place found. Try “Town, State” or a ZIP code.'); }
+      try { const h = await findHome(text); if (h) { $('#home-in').value = ''; setHome(h); } else say(/^[a-z]\d[a-z]/i.test(text) ? 'Canadian postal codes are not in the search. Try your town, like “Canmore, AB”.' : 'No place found. Try “Town, State”, “Town, Province” or a US ZIP code.'); }
       catch (err) { say('The place search could not be reached. Try again, or pick on the map.'); }
     };
     $('#search').oninput = list;
