@@ -70,7 +70,7 @@
     for (let j = 0; j < N - 1; j++) for (let a = 0; a < N - 1; a++) { const o = j * N + a; I[k++] = o; I[k++] = o + N; I[k++] = o + 1; I[k++] = o + 1; I[k++] = o + N; I[k++] = o + N + 1; }
 
     // trees stand where satellites see forest, and never on a trail
-    const mask = m.getImageData(0, 0, T, T).data, step = small() ? 90 : 150, trees = [], east = w > -100;
+    const mask = m.getImageData(0, 0, T, T).data, step = small() ? 90 : 150, trees = [], east = w > -100 && w < -40;
     let seed = i * 7919 + 17; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let j = 0; j < step; j++) for (let a = 0; a < step; a++) {
       const u = (a + rnd()) / step, v = (j + rnd()) / step, o = (Math.min(T - 1, v * T | 0) * T + Math.min(T - 1, u * T | 0)) * 4, r1 = rnd(), r2 = rnd();
