@@ -4,7 +4,7 @@
 
 https://hwill1080.github.io/Snow-Atlas-Website/
 
-A 3D, old-map-style snow report for 919 ski mountains in the United States, Canada and Europe: snowfall, depth, forecasts, best days ahead, trails open, snow vs. dirt, rain and wind, mountain heights, and filters for pass, place, size and kind of skiing. Zoom in on any mountain to see it in 3D with its trails and lifts.
+A 3D, old-map-style snow report for 974 ski mountains in the United States, Canada, Europe, South America, Australia and New Zealand: snowfall, depth, forecasts, best days ahead, trails open, snow vs. dirt, rain and wind, mountain heights, and filters for pass, place, size and kind of skiing. Zoom in on any mountain to see it in 3D with its trails and lifts.
 
 Works in current versions of Safari, Chrome and Firefox, on computers and phones. Safari needs version 15 or later.
 

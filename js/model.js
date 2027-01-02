@@ -136,7 +136,7 @@
   function ground(res, nat, man, share, w) {
     const mean = f => (f(0) + f(1) + f(2)) / 3;
     // Branches catch snow before it lands: evergreens (most western forest) far more than bare hardwoods (most eastern).
-    const through = res.c[0] > -100 && res.c[0] < -40 ? 0.85 : 0.72;      // Europe's ski forests are mostly spruce, pine and larch
+    const through = res.c[0] > -100 && res.c[0] < -40 ? 0.85 : 0.72;      // Europe's ski forests are mostly spruce, pine and larch, the southern Andes mostly leaf-dropping beech
     const deep = nat.map(x => x * through), depth = mean(b => deep[b]);
     const cover = { open: nat.map(x => hidden(x, 10)), woods: deep.map(x => hidden(x, 12)), trail: nat.map((x, b) => { const made = man[b] > 0 ? share * covered(man[b]) : 0; return made + (1 - made) * hidden(x, 10); }) };
     const woodsDirt = 1 - mean(b => cover.woods[b]);
