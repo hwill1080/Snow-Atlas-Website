@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const IN = 11.3, OUT = 10.9, EARTH = 40075016.7;
-  const K = window.Mountain3D = { on: true, active: null, ready: false, onchange: null };
+  const K = window.Mountain3D = { on: true, low: false, active: null, ready: false, onchange: null };
   const COLOR = K.COLOR = ['#3f7d3a', '#2a62a8', '#1c1714', '#a32a1c'], NONE = '#8a7355', LIFT = K.LIFT = '#6f3f7d';     // easy, intermediate, advanced, expert
   const small = () => innerWidth < 900, rest = () => new Promise(r => setTimeout(r));      // rest: lets the page breathe between heavy steps
   const mx = lon => (lon + 180) / 360, my = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
@@ -86,9 +86,10 @@
   async function build(i) {
     const t0 = performance.now(), d = await file(i), [w, s, e, n] = d.b, b = { x0: mx(w), x1: mx(e), y0: my(n), y1: my(s) }, lat = (s + n) / 2;
     const metre = 1 / (EARTH * Math.cos(lat * Math.PI / 180)), size = (b.x1 - b.x0) / metre;      // metres across
-    const phone = small(), N = phone ? 385 : 641, wide = b.x1 - b.x0, S = await sheet(b, wide * 2 ** 15 <= (phone ? 0 : 3.6) ? 15 : wide * 2 ** 14 <= (phone ? 2.8 : 6.2) ? 14 : 13);
+    const low = K.low, phone = small() || low, N = low ? 257 : phone ? 385 : 641,      // low: the visitor chose the light version
+       wide = b.x1 - b.x0, S = await sheet(b, wide * 2 ** 15 <= (phone ? 0 : 3.6) ? 15 : wide * 2 ** 14 <= (low ? 0 : phone ? 2.8 : 6.2) ? 14 : 13);
     level(S, (d.w || []).filter(x => x[0] === 2).map(x => undelta(x[2])));
-    const H = grid(S, N), fine = await relief(S, phone ? 1024 : 1536, size), at = (u, v) => { const x = Math.min(N - 1.001, Math.max(0, u * (N - 1))), y = Math.min(N - 1.001, Math.max(0, v * (N - 1))), a = x | 0, c = y | 0, p = x - a, q = y - c, o = c * N + a; return (H[o] * (1 - p) + H[o + 1] * p) * (1 - q) + (H[o + N] * (1 - p) + H[o + N + 1] * p) * q; };
+    const H = grid(S, N), fine = await relief(S, low ? 768 : phone ? 1024 : 1536, size), at = (u, v) => { const x = Math.min(N - 1.001, Math.max(0, u * (N - 1))), y = Math.min(N - 1.001, Math.max(0, v * (N - 1))), a = x | 0, c = y | 0, p = x - a, q = y - c, o = c * N + a; return (H[o] * (1 - p) + H[o + 1] * p) * (1 - q) + (H[o + N] * (1 - p) + H[o + N + 1] * p) * q; };
     await rest();
     const img = new Image(); img.src = 'data:image/png;base64,' + d.t; await img.decode();
     const CV = img.width, c0 = canvas(CV), g0 = c0.getContext('2d', { willReadFrequently: true }); g0.drawImage(img, 0, 0); const cov = g0.getImageData(0, 0, CV, CV).data;
@@ -121,7 +122,7 @@
     for (let j = 0; j < N - 1; j++) for (let a = 0; a < N - 1; a++) { const o = j * N + a; I[k++] = o; I[k++] = o + N; I[k++] = o + 1; I[k++] = o + 1; I[k++] = o + N; I[k++] = o + N + 1; }
 
     // trees stand where satellites see forest, and never on a trail
-    const mask = m.getImageData(0, 0, T, T).data, mask2 = w2.getImageData(0, 0, T, T).data, block = bz.getImageData(0, 0, 1024, 1024).data, step = phone ? 130 : Math.round(Math.max(180, Math.min(290, size / 19))), east = w > -100 && w < -40;
+    const mask = m.getImageData(0, 0, T, T).data, mask2 = w2.getImageData(0, 0, T, T).data, block = bz.getImageData(0, 0, 1024, 1024).data, step = low ? 95 : phone ? 130 : Math.round(Math.max(180, Math.min(290, size / 19))), east = w > -100 && w < -40;
     const CH = 10, bins = [0, 1].map(() => Array.from({ length: CH * CH }, () => [])), big = Math.max(.8, Math.min(1.35, size / step / 19));
     let seed = i * 7919 + 17; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let j = 0; j < step; j++) for (let a = 0; a < step; a++) {
@@ -163,7 +164,7 @@
       for (const t of [-1, 1]) { face(c, [P(-o, t * o, lip), P(o, t * o, lip), r1, r0], top, 1); face(c, [P(t, -1, z1), P(t, 1, z1), P(t, 0, z1 + roof * .96)], wall, 0); }
     };
     const WALL = ['#b08a5e', '#9a7450', '#c9b18a', '#8a6a4c', '#d6c6a4', '#a89880'].map(rgb), ROOF = ['#6b4a38', '#5a5148', '#7c3f30', '#4d5358', '#806048'].map(rgb);
-    for (const q of houses) {
+    for (const q of low ? houses.sort((a, b) => b.a * b.b - a.a * a.b).slice(0, 300) : houses) {
       const x = Math.cos(q.t), y = Math.sin(q.t), a = q.a / 2, c = q.b / 2, g = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([s, t]) => at(q.u + (x * s * a - y * t * c) * M1, q.v + (y * s * a + x * t * c) * M1)), lo = Math.min(...g) - 1, hi = Math.max(...g) + q.h * .8, flat = q.b > 26 || q.h > 20;
       block3(q.u, q.v, x, y, a, c, lo, hi, WALL[rnd() * 6 | 0], ROOF[rnd() * 5 | 0], flat ? 0 : Math.min(6, 1 + q.b * .22));
     }
@@ -181,7 +182,7 @@
         if (q % n2 === 0 && !drag) { block3(u, v, x, y, 11, 5.5, g - 2, g + 8, hut, rgb('#5a4a63'), 2.5); continue; }
         seg([u, v, g], [u, v, z], ink, -.45); block3(u, v, x, y, drag ? .4 : .8, drag ? .4 : .8, g - 1, z + .4, steel, steel, 0); if (!drag) block3(u, v, x, y, .7, 5.4, z - .3, z + .7, steel, steel, 0);
       }
-      if (drag) continue;
+      if (drag || low) continue;
       const gap = type === 'G' ? 130 : phone ? 95 : 62, cars = Math.min(70, Math.floor(total * size / gap));
       for (let k = 1; k < cars; k++) for (const sd of [-1, 1]) {
         const t = (k + (sd > 0 ? .5 : 0)) / cars; if (t >= .99) continue; const c = cable(t), [x, y] = dir(t), u = c[0] - y * sd * 4.6 * M1, v = c[1] + x * sd * 4.6 * M1, z = c[2]; hung++;
@@ -190,8 +191,8 @@
       }
     }
     await rest();
-    K.stats = { ms: Math.round(performance.now() - t0),  mesh: N, terrain: S.z, trees: trees[0].n + trees[1].n, houses: houses.length, faces: F.length / 30, chairs: hung, roads: roads.length, water: water.length };
-    return { i, d, b, lat, metre, size, N, V, I, mc, pc, fine, trees, span, CH, solid: new Float32Array(F), lines: new Float32Array(L), runs, lifts, water, at };
+    K.stats = { low, ms: Math.round(performance.now() - t0),  mesh: N, terrain: S.z, trees: trees[0].n + trees[1].n, houses: houses.length, faces: F.length / 30, chairs: hung, roads: roads.length, water: water.length };
+    return { low, i, d, b, lat, metre, size, N, V, I, mc, pc, fine, trees, span, CH, solid: new Float32Array(F), lines: new Float32Array(L), runs, lifts, water, at };
   }
 
   // ---------- drawing ----------
@@ -336,7 +337,7 @@
       use(prog.tree, 72 * ex); const t = prog.tree.u; gl.uniform1f(t.size, size); gl.uniform1f(t.dust, s.dust); const { CH, span } = G.m, seen = [];
       for (let c = 0; c < CH * CH; c++) {
         let out = 63, dist = 1e9; for (let k = 0; k < 8; k++) { const x = (c % CH + (k & 1)) / CH, y = ((c / CH | 0) + (k >> 1 & 1)) / CH, z = span[c][k >> 2] * ex, X = M[0] * x + M[4] * y + M[8] * z + M[12], Y = M[1] * x + M[5] * y + M[9] * z + M[13], w = M[3] * x + M[7] * y + M[11] * z + M[15]; out &= (X < -w ? 1 : 0) | (X > w ? 2 : 0) | (Y < -w ? 4 : 0) | (Y > w ? 8 : 0) | (w < 0 ? 16 : 0); dist = Math.min(dist, w / perM); }
-        if (!out) seen.push([c, dist < reach]);
+        if (!out) seen.push([c, !G.m.low && dist < reach]);
       }
       G.trees.forEach((g, kind) => { gl.uniform1f(t.kind, kind); for (const near of [true, false]) { const shape = near ? g.near : g.far; gl.bindVertexArray(shape.v); gl.bindBuffer(gl.ARRAY_BUFFER, g.inst); for (const [c, n] of seen) if (n === near && g.first[c][1]) { attr(1, 4, 4, g.first[c][0] * 4, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, shape.n, Math.ceil(g.first[c][1] * share)); } } });
       if (G.solidN && map.getZoom() > 12.2) { use(prog.solid, 72 * ex); gl.uniform3fv(prog.solid.u.open, s.open); gl.uniform2f(prog.solid.u.span, s.lo, s.hi); gl.bindVertexArray(G.solid); gl.drawArrays(gl.TRIANGLES, 0, G.solidN); }
@@ -372,6 +373,8 @@
   }
   /** Snow and bare ground for the chosen day: shares 0..1 at base, middle and summit. */
   K.setSnow = s => { snow = s; if (G) map.triggerRepaint(); };
+  /** Light or full mountains. The one on screen is rebuilt and stays visible until the new one is ready. */
+  K.setLow = low => { if (K.low === low) return; K.low = low; reach = small() ? 1100 : 2600; share = 1; slow = count = 0; if (K.active != null) show(K.active); };
   K.enable = on => { K.on = on; check(); };
   K.start = mp => { map = mp; map.addLayer(layer, 'ringlab'); map.on('moveend', check); let last = 0; map.on('move', () => { const n = performance.now(); if (n - last > 250) { last = n; if (map.getZoom() < OUT) check(); } }); check(); };
   /** Zoom that fits a mountain of half-width h metres in the free part of the screen. */

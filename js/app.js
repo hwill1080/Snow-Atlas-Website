@@ -172,10 +172,17 @@
     const r = RESORTS[i], e = evals[i], c = e.woods.cover;
     Mountain3D.setSnow({ open: c.open, woods: c.woods, trail: c.trail, lo: r.lo, hi: r.hi, dust: Math.min(1, e.s3 / 20) * (e.baseHi < 2 ? 1 : 0.25) });
   }
+  /** High or low quality switch, shown in the panel and beside a mountain's trail colors. */
+  function qualityUI(box) {
+    const g = el('<div class="seg small" role="group" aria-label="3D mountain quality"></div>');
+    for (const [low, t, why] of [[false, 'High', 'Most detail'], [true, 'Low', 'Loads faster and runs smoother']]) { const b = el(`<button aria-pressed="${Mountain3D.low === low}" title="${why}">${t}</button>`); b.onclick = () => { store.set('low3d', low); Mountain3D.setLow(low); qualityUI($('#f-quality')); modelKey(); }; g.append(b); }
+    box.replaceChildren(el('<span>3D quality</span>'), g); if (box.id) box.hidden = !Mountain3D.on;
+  }
   function modelKey() {
     const k = $('#model-key'), i = Mountain3D.active; soon(); k.hidden = i == null; if (i == null) return;
     const names = ['Easy', 'Intermediate', 'Advanced', 'Expert'];
     k.innerHTML = Mountain3D.ready ? `<b>${esc(RESORTS[i].n)}</b>${names.map((n, q) => `<span><i style="background:${Mountain3D.COLOR[q]}"></i>${n}</span>`).join('')}<span><i style="background:${Mountain3D.LIFT}"></i>Lift</span><small>White is snow, brown is bare ground. Move the date to see it change.</small>` : `<b>${esc(RESORTS[i].n)}</b><small>Building the mountain…</small>`;
+    const q = el('<div class="quality"></div>'); qualityUI(q); k.append(q);
     snowOn3D();
   }
   let queued = false; const soon = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; draw(); }, 60); };
@@ -491,8 +498,8 @@
     clearTimeout(slow); $('#status').textContent = '';
     SnowMap.addPins([...new Set([SNOW, TRAIL, HEAT, DROP, DIRT, GRADE, RAIN, WARM, WIND, ICE].flat().map(rgb))]);
     modesUI(); timeUI(); home(); draw(true); go(p, 1600);
-    Mountain3D.onchange = modelKey; Mountain3D.on = store.get('3d', true); $('#f-3d').checked = Mountain3D.on; Mountain3D.start(map);
-    $('#f-3d').onchange = e => { store.set('3d', e.target.checked); Mountain3D.enable(e.target.checked); };
+    Mountain3D.onchange = modelKey; Mountain3D.on = store.get('3d', true); Mountain3D.low = store.get('low3d', false); qualityUI($('#f-quality')); $('#f-3d').checked = Mountain3D.on; Mountain3D.start(map);
+    $('#f-3d').onchange = e => { store.set('3d', e.target.checked); Mountain3D.enable(e.target.checked); qualityUI($('#f-quality')); };
     placesUI(store.get('area', 'United States'));
 
     map.on('mousemove', tip); map.on('mouseout', () => { $('#tip').hidden = true; }); map.on('movestart', () => { $('#tip').hidden = true; });
